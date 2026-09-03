@@ -142,11 +142,10 @@ function PlanningLoader({ formattedDate, router }) {
 //--------------------------------------------------------------------
 function SalesTable({
   filteredSales,
-  editingIndex,
+  editingId,
   handleEditSaveClick,
   handleDeleteSale,
   handleInputChange,
-  setEditingIndex
 }) {
   // Références pour déplacer le focus d'un champ à l'autre
   const clientNameRef = useRef(null);
@@ -173,8 +172,10 @@ function SalesTable({
       minute: "2-digit",
     });
 
-    // Si on est en mode édition pour cette ligne
-    const isEditing = editingIndex === index;
+    // Suivre l'édition par _id et non par position : la liste est triée par
+    // heure, donc changer l'heure re-trie les lignes et un suivi par index
+    // ferait sauter l'édition sur un autre rendez-vous
+    const isEditing = editingId === sale._id;
 
     return (
       <tr key={sale._id || index}>
@@ -308,7 +309,7 @@ function SalesTable({
         <td className="border border-black px-2 py-1 whitespace-nowrap">
           <div className="flex space-x-2">
             <button
-              onClick={() => handleEditSaveClick(index, sale["_id"])}
+              onClick={() => handleEditSaveClick(sale["_id"])}
               className={`bg-${isEditing ? "green" : "blue"}-500 text-white p-2 rounded-md`}
               title={isEditing ? "Save" : "Edit"}
             >
@@ -510,14 +511,14 @@ export default function DateDetails() {
   const router = useRouter();
 
   // Récupère les ventes (sales) via le hook — filtré par date côté serveur
-  const { sales, loading, error, setSales } = useSales(date);
+  const { sales, loading, error, setSales, refreshSales } = useSales(date);
 
   // Gère la recherche de clients
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
 
-  // Gère le mode édition
-  const [editingIndex, setEditingIndex] = useState(null);
+  // Gère le mode édition (par _id de la vente, pas par position)
+  const [editingId, setEditingId] = useState(null);
 
   // Villes / vendeurs
   const [cities, setCities] = useState([]);
@@ -638,22 +639,27 @@ export default function DateDetails() {
       setSearchResults([]);
     } else {
       // On modifie une vente existante en mode édition
-      const updated = [...filteredSales];
-      // Pour que la modification soit bien répercutée sur 'sales', on doit copier 'sales' aussi
-      // => on retrouve la vente dans 'sales' via l'_id
-      const saleId = updated[index]._id;
-      updated[index][field] = value.toUpperCase();
+      const saleId = filteredSales[index]._id;
+      let newValue = value.toUpperCase();
 
-      // Mettre à jour filteredSales dans le state "sales"
-      // On reconstruit un nouveau tableau complet (sales) en remplaçant l'élément
-      const newAllSales = sales.map((s) => {
-        if (s._id === saleId) {
-          return { ...s, [field]: value.toUpperCase() };
+      if (field === "DATE DE VENTE") {
+        // l'input "Heure" envoie "HH:MM" : fusionner avec la date existante,
+        // ne JAMAIS remplacer la date complète par la seule heure
+        const timeMatch = /^(\d{1,2}):(\d{2})$/.exec(value);
+        if (timeMatch) {
+          let base = new Date(filteredSales[index]["DATE DE VENTE"]);
+          if (isNaN(base.getTime())) base = new Date(`${date}T00:00:00.000Z`);
+          base.setUTCHours(+timeMatch[1], +timeMatch[2], 0, 0);
+          newValue = base.toISOString();
+        } else {
+          newValue = value;
         }
-        return s;
-      });
+      }
 
-      setSales(newAllSales); // On force le refresh
+      const newAllSales = sales.map((s) =>
+        s._id === saleId ? { ...s, [field]: newValue } : s
+      );
+      setSales(newAllSales);
     }
   }
 
@@ -709,13 +715,18 @@ export default function DateDetails() {
       // On remet à zéro le formulaire
       setNewSale(defaultNewSale);
     } catch (error) {
-      console.error("Error saving new sale:", error.message);
+      MySwal.fire({
+        title: "Échec de l'ajout",
+        text: error.message,
+        icon: "error",
+        confirmButtonText: "OK",
+      });
     }
   }
 
   // 3.5) Édition d'une vente (PUT)
   //-----------------------------------------------------------------
-  async function handleEditSale(saleId, index) {
+  async function handleEditSale(saleId) {
     // La vente à jour est déjà dans "sales", on récupère la version la plus récente
     const saleToUpdate = sales.find((s) => s._id === saleId);
     if (!saleToUpdate) return;
@@ -738,26 +749,46 @@ export default function DateDetails() {
       setSales(newAllSales);
 
     } catch (error) {
-      console.error("Error updating sale:", error.message);
+      // afficher l'échec et resynchroniser avec le serveur : sinon l'écran
+      // garde des valeurs jamais enregistrées et l'utilisateur croit avoir sauvegardé
+      MySwal.fire({
+        title: "Échec de la mise à jour",
+        text: error.message,
+        icon: "error",
+        confirmButtonText: "OK",
+      });
+      refreshSales();
     }
   }
 
   // 3.6) Bouton Edit/Save
   //-----------------------------------------------------------------
-  function handleEditSaveClick(index, saleId) {
-    if (editingIndex === index) {
+  function handleEditSaveClick(saleId) {
+    if (editingId === saleId) {
       // On sauvegarde
-      handleEditSale(saleId, index);
-      setEditingIndex(null);
+      handleEditSale(saleId);
+      setEditingId(null);
     } else {
       // On passe en mode édition
-      setEditingIndex(index);
+      setEditingId(saleId);
     }
   }
 
   // 3.7) Suppression d'une vente
   //-----------------------------------------------------------------
   async function handleDeleteSale(saleId) {
+    // confirmation obligatoire : la suppression est définitive
+    const confirmation = await MySwal.fire({
+      title: "Supprimer ce rendez-vous ?",
+      text: "Cette action est définitive.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Supprimer",
+      cancelButtonText: "Annuler",
+      confirmButtonColor: "#d33",
+    });
+    if (!confirmation.isConfirmed) return;
+
     try {
       const response = await fetch(`/api/ventes/${saleId}`, {
         method: "DELETE",
@@ -770,7 +801,12 @@ export default function DateDetails() {
       const updatedAllSales = sales.filter((s) => s._id !== saleId);
       setSales(updatedAllSales);
     } catch (error) {
-      console.error("Error deleting sale:", error.message);
+      MySwal.fire({
+        title: "Échec de la suppression",
+        text: error.message,
+        icon: "error",
+        confirmButtonText: "OK",
+      });
     }
   }
 
@@ -853,11 +889,10 @@ export default function DateDetails() {
                   {/* Lignes existantes (filtrées) */}
                   <SalesTable
                     filteredSales={filteredSales}
-                    editingIndex={editingIndex}
+                    editingId={editingId}
                     handleEditSaveClick={handleEditSaveClick}
                     handleDeleteSale={handleDeleteSale}
                     handleInputChange={handleInputChange}
-                    setEditingIndex={setEditingIndex}
                   />
 
                   {/* Ligne d'ajout */}
