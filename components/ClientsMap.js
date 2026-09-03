@@ -220,7 +220,7 @@ const useGeocodedPoints = () => {
       for (const g of groups) {
         const cached = cache[g.query];
         if (cached === null) continue;
-        if (cached && Number.isFinite(cached.lat)) {
+        if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lng)) {
           out.push({ ...g, lat: cached.lat, lng: cached.lng });
         } else {
           todo.push(g);
@@ -237,7 +237,7 @@ const useGeocodedPoints = () => {
         const g = todo[i];
         try {
           const res = await geocode(g.query, ctrl.signal);
-          if (res) {
+          if (res && Number.isFinite(res.lat) && Number.isFinite(res.lng)) {
             cache[g.query] = { lat: res.lat, lng: res.lng };
             out.push({ ...g, lat: res.lat, lng: res.lng });
             setPoints([...out]);
@@ -268,14 +268,32 @@ const FitBounds = ({ points }) => {
   const map = useMap();
   const didFitRef = useRef(false);
   useEffect(() => {
-    if (!points.length || didFitRef.current) return;
-    const bounds = points.map((p) => [p.lat, p.lng]);
-    if (bounds.length === 1) {
-      map.flyTo(bounds[0], 13, { duration: 0.8 });
-    } else {
-      map.flyToBounds(bounds, { padding: [50, 50], maxZoom: 12, duration: 0.8 });
+    if (didFitRef.current) return;
+    // un client mal géocodé (lat/lng NaN) ne doit pas faire planter la carte
+    const bounds = points
+      .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+      .map((p) => [p.lat, p.lng]);
+    if (!bounds.length) return;
+
+    // conteneur pas encore dimensionné (CSS en cours de chargement) :
+    // Leaflet produirait des NaN — on retentera au prochain lot de points
+    const size = map.getSize();
+    if (!size.x || !size.y) {
+      map.invalidateSize();
+      return;
     }
-    didFitRef.current = true;
+
+    try {
+      if (bounds.length === 1) {
+        map.flyTo(bounds[0], 13, { duration: 0.8 });
+      } else {
+        map.flyToBounds(bounds, { padding: [50, 50], maxZoom: 12, duration: 0.8 });
+      }
+      didFitRef.current = true;
+    } catch {
+      // recadrage impossible à cet instant : la carte reste utilisable,
+      // nouvel essai au prochain rendu
+    }
   }, [points, map]);
   return null;
 };
@@ -572,7 +590,7 @@ const ClientsMap = () => {
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+            url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=cb1_2uvr_1_537408c7041d79b8f8111284"
             subdomains="abcd"
             maxZoom={IDF_MAX_ZOOM}
             bounds={IDF_BOUNDS}
