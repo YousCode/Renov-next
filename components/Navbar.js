@@ -54,7 +54,7 @@ export const Navbar = () => {
         <div className="hidden lg:flex items-center space-x-4">
           {navMenu.map((item, index) => (
             <Link key={index} href={item.path}>
-              <span className="text-lg text-white hover:text-gray-300 cursor-pointer relative inline-flex items-center">
+              <span className="text-lg text-white hover:text-yellow-100 cursor-pointer relative inline-flex items-center border-b-2 border-transparent hover:border-yellow-200/70 transition-colors pb-0.5">
                 {item.name}
                 {item.isNew && (
                   <span className="ml-1 px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-yellow-300 text-emerald-900 align-super leading-none">
@@ -68,7 +68,7 @@ export const Navbar = () => {
 
         {/* Logo */}
         <div className="flex items-center justify-center">
-          <img src="/logo.png" alt="Logo" className="h-12 mr-20 pr-10" />
+          <img src="/logo.png" alt="Logo" className="h-12" />
         </div>
 
         {/* Menu utilisateur */}

@@ -41,6 +41,14 @@ function formatPhoneNumber(number = "") {
   return number.replace(/(\d{2})(?=\d)/g, "$1 ");
 }
 
+// Décale une date YYYY-MM-DD de n jours (pour naviguer hier/demain)
+function shiftDate(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00.000Z`);
+  if (isNaN(d.getTime())) return dateStr;
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().split("T")[0];
+}
+
 // Génère un numéro BC unique à 6 chiffres qui n'existe pas déjà
 function generateUniqueBCNumber(existingBCNumbers) {
   const generateBC = () => String(Math.floor(100000 + Math.random() * 900000));
@@ -178,7 +186,7 @@ function SalesTable({
     const isEditing = editingId === sale._id;
 
     return (
-      <tr key={sale._id || index}>
+      <tr key={sale._id || index} className="hover:bg-[#fdf6b8] transition-colors">
         {/* Colonne Heure */}
         <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
@@ -822,23 +830,37 @@ export default function DateDetails() {
       <Navbar />
 
       <div className="p-6 font-garamond">
-        {/* Bouton retour + titre */}
-        <div className="flex justify-between items-center mb-4">
+        {/* Bouton retour + navigation de jour + titre */}
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
           <button
             onClick={() => router.back()}
-            className="px-4 py-2 bg-gray-700 text-white rounded-lg"
+            className="px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white rounded-lg transition-colors"
           >
             Retour
           </button>
 
-          <h2 className="text-2xl text-black font-bold">
-            {formattedDate}
+          <h2 className="text-2xl text-black font-bold flex items-center gap-2">
+            <button
+              onClick={() => router.push(`/dates/${shiftDate(date, -1)}`)}
+              title="Jour précédent"
+              className="px-3 py-1 bg-gray-700 hover:bg-gray-800 text-white rounded-lg text-lg leading-none transition-colors"
+            >
+              ‹
+            </button>
+            <span>{formattedDate}</span>
             <input
               type="date"
               value={date}
               onChange={(e) => router.push(`/dates/${e.target.value}`)}
-              className="ml-1 border p-1 rounded-sm text-sm bg-transparent"
+              className="border border-gray-400 p-1 rounded-md text-sm bg-white/70 cursor-pointer"
             />
+            <button
+              onClick={() => router.push(`/dates/${shiftDate(date, 1)}`)}
+              title="Jour suivant"
+              className="px-3 py-1 bg-gray-700 hover:bg-gray-800 text-white rounded-lg text-lg leading-none transition-colors"
+            >
+              ›
+            </button>
           </h2>
         </div>
 
@@ -925,32 +947,36 @@ export default function DateDetails() {
               </table>
             </div>
 
-            {/* Affichage du total */}
-            <div className="flex justify-end items-center mt-4">
-              <label className="mr-2 text-lg font-bold" style={{ color: "orange" }}>
-                Total €:
-              </label>
-              <span className="text-lg font-bold">{totalAmount.toFixed(2)}</span>
-            </div>
+            {/* Pied de page : validation + total */}
+            <div className="flex flex-wrap justify-between items-center gap-3 mt-4">
+              <button
+                onClick={() => {
+                  MySwal.fire({
+                    title: "Succès",
+                    text: "Le planning a été validé avec succès",
+                    icon: "success",
+                    confirmButtonText: "OK",
+                  }).then(() => {
+                    router.push("/dashboard");
+                  });
+                  // Jouer un son
+                  new Audio("/bell-sound.mp3").play();
+                }}
+                className="bg-blue-500 text-white py-2 px-5 rounded-lg hover:bg-blue-600 active:bg-blue-700 shadow transition duration-300 font-semibold"
+              >
+                ✓ Valider le planning
+              </button>
 
-            {/* Bouton Valider le planning */}
-            <button
-              onClick={() => {
-                MySwal.fire({
-                  title: "Succès",
-                  text: "Le planning a été validé avec succès",
-                  icon: "success",
-                  confirmButtonText: "OK",
-                }).then(() => {
-                  router.push("/dashboard");
-                });
-                // Jouer un son
-                new Audio("/bell-sound.mp3").play();
-              }}
-              className="bg-blue-500 text-white py-2 px-4 rounded-md mt-4 hover:bg-blue-600 transition duration-300"
-            >
-              Valider le planning
-            </button>
+              <div
+                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-black"
+                style={{ backgroundColor: "#FFFACD" }}
+              >
+                <span className="text-lg font-bold" style={{ color: "orange" }}>
+                  Total € :
+                </span>
+                <span className="text-lg font-bold text-black">{totalAmount.toFixed(2)}</span>
+              </div>
+            </div>
           </>
         )}
       </div>

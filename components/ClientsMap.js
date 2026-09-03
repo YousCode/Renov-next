@@ -249,7 +249,8 @@ const useGeocodedPoints = () => {
           if (err.name === "AbortError") break;
         }
         setProgress({ done: cachedCount + i + 1, total: cachedCount + todo.length });
-        await new Promise((r) => setTimeout(r, 130));
+        // l'API adresse (BAN) autorise 50 req/s ; ~12 req/s reste très prudent
+        await new Promise((r) => setTimeout(r, 80));
         if ((i + 1) % 20 === 0 && dirty) { saveCache(cache); dirty = false; }
       }
       if (dirty) saveCache(cache);
@@ -475,7 +476,17 @@ const ClientMarker = ({ point }) => {
             <div className="text-slate-600 mb-2">
               {point.address && <div>{point.address}</div>}
               <div>{point.cp} {point.city}</div>
-              {point.phone && <div className="mt-1">📞 {point.phone}</div>}
+              {point.phone && (
+                <div className="mt-1">
+                  📞{" "}
+                  <a
+                    href={`tel:${String(point.phone).replace(/\s/g, "")}`}
+                    className="text-[#2da58d] font-semibold hover:underline"
+                  >
+                    {point.phone}
+                  </a>
+                </div>
+              )}
             </div>
             <div className="flex items-center justify-between border-t border-slate-200 pt-2">
               <span
@@ -498,6 +509,29 @@ const ClientMarker = ({ point }) => {
                 {designations.join(" · ")}
               </div>
             )}
+            {/* Accès direct aux fiches de vente du client */}
+            <ul className="mt-2 border-t border-slate-200 pt-2 space-y-1 max-h-32 overflow-y-auto">
+              {point.sales.slice(0, 6).map((s) => (
+                <li key={s._id} className="flex items-center justify-between gap-2">
+                  <a
+                    href={`/file/details/${s._id}`}
+                    className="text-[#2da58d] font-semibold hover:underline truncate"
+                    title="Ouvrir la fiche"
+                  >
+                    {new Date(s["DATE DE VENTE"]).toLocaleDateString("fr-FR")}
+                    {s["DESIGNATION"] ? ` — ${s["DESIGNATION"]}` : ""}
+                  </a>
+                  <span className="text-slate-600 tabular-nums shrink-0">
+                    {saleAmount(s) > 0 ? fmtMoney(saleAmount(s)) : ""}
+                  </span>
+                </li>
+              ))}
+              {point.sales.length > 6 && (
+                <li className="text-[11px] text-slate-400">
+                  + {point.sales.length - 6} autre{point.sales.length - 6 > 1 ? "s" : ""} vente{point.sales.length - 6 > 1 ? "s" : ""}
+                </li>
+              )}
+            </ul>
           </div>
         </Popup>
       </CircleMarker>
