@@ -10,7 +10,6 @@ import React, {
 import { useRouter, useParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Swal from "sweetalert2";
-import withReactContent from "sweetalert2-react-content";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
 
@@ -545,8 +544,6 @@ export default function DateDetails() {
   };
   const [newSale, setNewSale] = useState(defaultNewSale);
 
-  const MySwal = withReactContent(Swal);
-
   // Au montage, on importe les JSON (cities/vendors)
   useEffect(() => {
     async function fetchCitiesAndVendors() {
@@ -723,7 +720,7 @@ export default function DateDetails() {
       // On remet à zéro le formulaire
       setNewSale(defaultNewSale);
     } catch (error) {
-      MySwal.fire({
+      Swal.fire({
         title: "Échec de l'ajout",
         text: error.message,
         icon: "error",
@@ -759,7 +756,7 @@ export default function DateDetails() {
     } catch (error) {
       // afficher l'échec et resynchroniser avec le serveur : sinon l'écran
       // garde des valeurs jamais enregistrées et l'utilisateur croit avoir sauvegardé
-      MySwal.fire({
+      Swal.fire({
         title: "Échec de la mise à jour",
         text: error.message,
         icon: "error",
@@ -786,7 +783,7 @@ export default function DateDetails() {
   //-----------------------------------------------------------------
   async function handleDeleteSale(saleId) {
     // confirmation obligatoire : la suppression est définitive
-    const confirmation = await MySwal.fire({
+    const confirmation = await Swal.fire({
       title: "Supprimer ce rendez-vous ?",
       text: "Cette action est définitive.",
       icon: "warning",
@@ -809,7 +806,7 @@ export default function DateDetails() {
       const updatedAllSales = sales.filter((s) => s._id !== saleId);
       setSales(updatedAllSales);
     } catch (error) {
-      MySwal.fire({
+      Swal.fire({
         title: "Échec de la suppression",
         text: error.message,
         icon: "error",
@@ -951,7 +948,7 @@ export default function DateDetails() {
             <div className="flex flex-wrap justify-between items-center gap-3 mt-4">
               <button
                 onClick={() => {
-                  MySwal.fire({
+                  Swal.fire({
                     title: "Succès",
                     text: "Le planning a été validé avec succès",
                     icon: "success",

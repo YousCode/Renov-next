@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { toast, Toaster } from "react-hot-toast";
+import { toast } from "react-toastify";
 import { useSelector } from "react-redux";
 import API from "@/services/api";
 import Navbar from "@/components/Navbar";
@@ -71,7 +71,6 @@ const AccountPage = () => {
     <div>
       <Navbar />
       <div className="p-6 max-w-5xl w-full mx-auto rounded-lg">
-        <Toaster />
         <section className="relative">
           <h2 className="text-2xl font-bold text-white mb-4">Mon compte</h2>
           <form

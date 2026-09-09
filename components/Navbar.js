@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useDispatch } from "react-redux";
 import axios from "axios";
 import { useRouter } from "next/navigation";
-import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faBars, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 // À supprimer si vous ne l’utilisez pas dans votre Redux store
 // import { logoutUser } from "../path/to/authSlice";
@@ -43,9 +44,9 @@ export const Navbar = () => {
             className="text-white focus:outline-none"
           >
             {mobileMenuOpen ? (
-              <XMarkIcon className="h-6 w-6" />
+              <FontAwesomeIcon icon={faXmark} className="h-6 w-6" />
             ) : (
-              <Bars3Icon className="h-6 w-6" />
+              <FontAwesomeIcon icon={faBars} className="h-6 w-6" />
             )}
           </button>
         </div>

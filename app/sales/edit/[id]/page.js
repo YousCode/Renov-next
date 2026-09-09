@@ -18,8 +18,7 @@ import "react-datepicker/dist/react-datepicker.css";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from "react-toastify";
 import { faSave, faFile, faCopy, faDownload } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
@@ -446,8 +445,6 @@ const EditSaleImproved = () => {
           </button>
         </div>
       </div>
-
-      <ToastContainer position="bottom-center" autoClose={2500} hideProgressBar newestOnTop />
     </div>
   );
 };

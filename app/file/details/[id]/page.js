@@ -5,8 +5,7 @@ import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import { MyDocument } from "@/components/SaleDetails";
-import { toast, ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from "react-toastify";
 
 // PDF components (client-side only)
 const PDFViewer = dynamic(
@@ -396,8 +395,6 @@ export default function PDFEditorPage() {
           </div>
         </div>
       </div>
-
-      <ToastContainer position="bottom-center" autoClose={2000} hideProgressBar theme="dark" />
     </div>
   );
 }

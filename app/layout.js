@@ -2,6 +2,7 @@
 
 import ReduxProvider from './ReduxProvider';
 import ClientProvider from '../components/ClientProvider';
+import ToastProvider from '../components/ToastProvider';
 import './globals.css';
 
 // Pile système — chargement instantané, zéro requête réseau au boot.
@@ -19,6 +20,7 @@ export default function RootLayout({ children }) {
         <ReduxProvider>
           <ClientProvider>
             {children}
+            <ToastProvider />
           </ClientProvider>
         </ReduxProvider>
       </body>

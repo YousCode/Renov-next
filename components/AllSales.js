@@ -23,8 +23,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import Confetti from "react-confetti";
 import useWindowSize from "react-use/lib/useWindowSize";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from "react-toastify";
 import clsx from "clsx";
 
 // -----------------------------------------------
@@ -554,8 +553,6 @@ const AllSales = () => {
           onSave={handleSaveModalSale}
         />
       )}
-
-      <ToastContainer position="bottom-center" autoClose={2500} hideProgressBar newestOnTop/>
     </div>
   );
 };
