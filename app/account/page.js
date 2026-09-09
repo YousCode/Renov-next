@@ -1,40 +1,29 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { toast } from "react-toastify";
 import { useSelector } from "react-redux";
 import API from "@/services/api";
 import Navbar from "@/components/Navbar";
 
-const AccountPage = () => {
- 
+const inputClass =
+  "bg-app-card-secondary border-transparent rounded w-full text-sm font-bold text-black placeholder:text-details-secondary px-4 h-11";
+const labelClass = "text-xxs font-bold text-details-secondary block";
 
+// Le formulaire est monté avec `key={user._id}` : il s'initialise depuis l'utilisateur
+// courant sans effet de synchronisation, et se réinitialise si l'utilisateur change.
+function AccountForm({ user }) {
   const [values, setValues] = useState({
-    name: "",
-    email: "",
-    language: "",
+    name: user.name || "",
+    email: user.email || "",
+    language: user.language || "",
     password: "",
     confirmPassword: "",
   });
-
-  const user = useSelector((state) => state.Auth.user);
-
-  useEffect(() => {
-    if (user) {
-      setValues((prevValues) => ({
-        ...prevValues,
-        name: user.name || "",
-        email: user.email || "",
-        language: user.language || "",
-      }));
-    }
-  }, [user]);
+  const [saving, setSaving] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setValues((prevValues) => ({
-      ...prevValues,
-      [name]: value,
-    }));
+    setValues((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
@@ -48,22 +37,89 @@ const AccountPage = () => {
       return;
     }
 
+    setSaving(true);
     try {
-      const response = await API.put(`/api/auth/${user._id}`, values);
-      const { ok } = response.data;
-      if (ok) {
-        // 2. Plus de changement de langue avec i18n, puisque i18n est retiré
-        // if (typeof i18n.changeLanguage === 'function') {
-        //   i18n.changeLanguage(values.language);
-        // }
+      const { name, language, password } = values;
+      const response = await API.put(`/api/auth/${user._id}`, { name, language, password });
+      if (response.data.ok) {
         toast.success("Votre compte a bien été mis à jour");
+        setValues((prev) => ({ ...prev, password: "", confirmPassword: "" }));
       } else {
         toast.error("Échec de la mise à jour du compte");
       }
     } catch (error) {
       toast.error("Erreur lors de la mise à jour du compte");
+    } finally {
+      setSaving(false);
     }
   };
+
+  return (
+    <section className="relative">
+      <h2 className="text-2xl font-bold text-white mb-4">Mon compte</h2>
+      <form className="grid grid-cols-2 gap-x-2.5 gap-y-4" onSubmit={handleSubmit}>
+        <div className="space-y-1">
+          <label className={labelClass} htmlFor="name">Nom</label>
+          <input
+            id="name"
+            type="text"
+            name="name"
+            value={values.name}
+            onChange={handleChange}
+            className={inputClass}
+            placeholder="Entrez votre nom"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label className={labelClass} htmlFor="email">Email</label>
+          <input id="email" type="email" name="email" value={values.email} readOnly className={inputClass} />
+        </div>
+
+        <div className="space-y-1">
+          <label className={labelClass} htmlFor="password">Mot de passe</label>
+          <input
+            id="password"
+            type="password"
+            name="password"
+            value={values.password}
+            onChange={handleChange}
+            className={inputClass}
+            placeholder="Entrez votre mot de passe"
+            autoComplete="new-password"
+            required
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label className={labelClass} htmlFor="confirmPassword">Confirmez votre mot de passe</label>
+          <input
+            id="confirmPassword"
+            type="password"
+            name="confirmPassword"
+            value={values.confirmPassword}
+            onChange={handleChange}
+            className={inputClass}
+            placeholder="Confirmez votre mot de passe"
+            autoComplete="new-password"
+            required
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-1/3 col-span-2 text-white font-bold rounded bg-[#4119B5] py-3 px-4 disabled:opacity-60"
+        >
+          {saving ? "Mise à jour…" : "Mettre à jour votre compte"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+const AccountPage = () => {
+  const user = useSelector((state) => state.Auth.user);
 
   if (!user) return <div>Loading...</div>;
 
@@ -71,89 +127,7 @@ const AccountPage = () => {
     <div>
       <Navbar />
       <div className="p-6 max-w-5xl w-full mx-auto rounded-lg">
-        <section className="relative">
-          <h2 className="text-2xl font-bold text-white mb-4">Mon compte</h2>
-          <form
-            className="grid grid-cols-2 gap-x-2.5 gap-y-4"
-            onSubmit={handleSubmit}
-          >
-            <div className="space-y-1">
-              <label
-                className="text-xxs font-bold text-details-secondary block"
-                htmlFor="name"
-              >
-                Nom
-              </label>
-              <input
-                type="text"
-                name="name"
-                value={values.name}
-                onChange={handleChange}
-                className="bg-app-card-secondary border-transparent rounded w-full text-sm font-bold text-black placeholder:text-details-secondary px-4 h-11"
-                placeholder="Entrez le nom de votre association"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label
-                className="text-xxs font-bold text-details-secondary block"
-                htmlFor="email"
-              >
-                Email
-              </label>
-              <input
-                type="email"
-                name="email"
-                value={values.email}
-                readOnly
-                className="bg-app-card-secondary border-transparent rounded w-full text-sm font-bold text-black placeholder:text-details-secondary px-4 h-11"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label
-                className="text-xxs font-bold text-details-secondary block"
-                htmlFor="password"
-              >
-                Mot de passe
-              </label>
-              <input
-                type="password"
-                name="password"
-                value={values.password}
-                onChange={handleChange}
-                className="bg-app-card-secondary border-transparent rounded w-full text-sm font-bold text-black placeholder:text-details-secondary px-4 h-11"
-                placeholder="Entrez votre mot de passe"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label
-                className="text-xxs font-bold text-details-secondary block"
-                htmlFor="confirmPassword"
-              >
-                Confirmez votre mot de passe
-              </label>
-              <input
-                type="password"
-                name="confirmPassword"
-                value={values.confirmPassword}
-                onChange={handleChange}
-                className="bg-app-card-secondary border-transparent rounded w-full text-sm font-bold text-black placeholder:text-details-secondary px-4 h-11"
-                placeholder="Confirmez votre mot de passe"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-1/3 col-span-2 text-white font-bold rounded bg-[#4119B5] py-3 px-4"
-            >
-              Mettre à jour votre compte
-            </button>
-          </form>
-        </section>
+        <AccountForm key={user._id} user={user} />
       </div>
     </div>
   );

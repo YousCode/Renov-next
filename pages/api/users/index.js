@@ -1,7 +1,8 @@
 import connectToDatabase from '../../../lib/mongodb';
+import { requireAuth } from "../../../lib/auth";
 import User from '../../../models/user';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   try {
     await connectToDatabase();
   } catch (err) {
@@ -22,3 +23,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ success: false, message: 'Server Error' });
   }
 }
+
+// Liste des comptes : admins uniquement
+export default requireAuth(handler, { roles: ["admin"] });

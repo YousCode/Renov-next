@@ -1,9 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-    experimental: {
-       
-        serverComponentsExternalPackages: ['@react-pdf/renderer'],
-      }
+  // @react-pdf/renderer doit rester un module Node natif côté serveur (pas bundlé)
+  serverExternalPackages: ["@react-pdf/renderer"],
 };
 
 export default nextConfig;

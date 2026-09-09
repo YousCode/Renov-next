@@ -1,8 +1,9 @@
 import mongoose from "mongoose";
 import connectToDatabase from "../../../lib/mongodb";
+import { requireAuth } from "../../../lib/auth";
 import Vente from "../../../models/ventes";
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   try {
     await connectToDatabase();
   } catch (err) {
@@ -58,3 +59,6 @@ async function deleteVente(req, res) {
     return res.status(500).json({ success: false, message: err.message });
   }
 }
+
+// Données clients : accès réservé aux utilisateurs authentifiés
+export default requireAuth(handler);

@@ -208,7 +208,7 @@ const useGeocodedPoints = () => {
 
   // 3) Géocodage avec cache + throttle ~8 req/s
   useEffect(() => {
-    if (!groups.length) { setPoints([]); return; }
+    if (!groups.length) return;
     let cancelled = false;
     const ctrl = new AbortController();
 
@@ -259,7 +259,8 @@ const useGeocodedPoints = () => {
     return () => { cancelled = true; ctrl.abort(); };
   }, [groups]);
 
-  return { points, loading, error, progress };
+  // sans groupe à géocoder, aucun point n'est à afficher (valeur dérivée, pas d'état)
+  return { points: groups.length ? points : [], loading, error, progress };
 };
 
 // ────────────────────────────────────────────────────────────────

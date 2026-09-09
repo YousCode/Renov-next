@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable jsx-a11y/alt-text -- <Image> est le composant PDF de @react-pdf/renderer, pas un <img> DOM */
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";

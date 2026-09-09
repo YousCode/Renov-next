@@ -15,8 +15,8 @@ const ClientProvider = ({ children }) => {
       try {
         const response = await axios.get('/api/auth/me');
         if (response.data.ok) {
-          const { email, name, language, role } = response.data.user;
-          dispatch(setUser({ email, name, language, role })); // Passez uniquement les champs nécessaires
+          const { _id, email, name, language, role } = response.data.user;
+          dispatch(setUser({ _id, email, name, language, role })); // Passez uniquement les champs nécessaires
         }
       } catch (error) {
         // 401 = simplement pas connecté : pas une erreur à logger

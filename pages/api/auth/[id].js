@@ -1,9 +1,14 @@
 import mongoose from 'mongoose';
 import connectToDatabase from '../../../lib/mongodb';
 import User from '../../../models/user';
-import { capture } from '../../../sentry.js'; // Assurez-vous d'avoir cette fonction utilitaire
+import { capture } from '../../../sentry.js';
+import { requireAuth } from '../../../lib/auth';
 
-export default async function handler(req, res) {
+// Champs qu'un utilisateur peut modifier sur son propre compte ; seul un admin peut changer le rôle
+const SELF_EDITABLE = ['name', 'language', 'password'];
+const ADMIN_EDITABLE = [...SELF_EDITABLE, 'role'];
+
+async function handler(req, res) {
   try {
     await connectToDatabase();
   } catch (err) {
@@ -14,6 +19,12 @@ export default async function handler(req, res) {
   const { id } = req.query;
   if (!mongoose.isValidObjectId(id)) {
     return res.status(400).send({ ok: false, code: 'INVALID_ID' });
+  }
+
+  const isAdmin = req.user.role === 'admin';
+  const isSelf = String(req.user._id) === String(id);
+  if (!isAdmin && !isSelf) {
+    return res.status(403).send({ ok: false, code: 'FORBIDDEN' });
   }
 
   if (req.method === 'GET') {
@@ -27,7 +38,10 @@ export default async function handler(req, res) {
     }
   } else if (req.method === 'PUT') {
     try {
-      const updates = req.body;
+      const allowed = isAdmin ? ADMIN_EDITABLE : SELF_EDITABLE;
+      const updates = Object.fromEntries(
+        Object.entries(req.body || {}).filter(([k, v]) => allowed.includes(k) && v !== undefined && v !== '')
+      );
       if (updates.password) {
         const user = await User.findById(id);
         if (!user) return res.status(404).send({ ok: false, code: 'USER_NOT_FOUND' });
@@ -47,3 +61,5 @@ export default async function handler(req, res) {
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 }
+
+export default requireAuth(handler);

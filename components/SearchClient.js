@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 // Utilitaires -----------------------------------------------------------
 const normalizeString = (str) => {
@@ -52,28 +52,22 @@ const get = (obj, key, fallback = "—") =>
 // Composant -------------------------------------------------------------
 const SearchClient = () => {
   const router = useRouter();
-  const [ventes, setVentes] = useState([]);
-  const [message, setMessage] = useState("");
+  const searchParams = useSearchParams();
 
   // Nouveaux états pour la recherche
   const [q, setQ] = useState(""); // recherche globale
   const [field, setField] = useState("NOM DU CLIENT"); // champ sélectionné pour recherche
 
-  useEffect(() => {
+  // Les ventes viennent de l'URL (?sales=...) : dérivées, pas stockées dans un état
+  const { ventes, message } = useMemo(() => {
+    const raw = searchParams.get("sales");
+    if (!raw) return { ventes: [], message: "Aucune vente correspondante trouvée" };
     try {
-      const searchParams = new URLSearchParams(window.location.search);
-      const sales = searchParams.get("sales");
-      if (!sales) {
-        setMessage("Aucune vente correspondante trouvée");
-        return;
-      }
-      const data = decodeSalesParam(sales);
-      setVentes(data);
-      setMessage("");
-    } catch (e) {
-      setMessage("Erreur lors du décodage des données de vente");
+      return { ventes: decodeSalesParam(raw), message: "" };
+    } catch {
+      return { ventes: [], message: "Erreur lors du décodage des données de vente" };
     }
-  }, []);
+  }, [searchParams]);
 
   // Filtrage mémoïsé
   const filteredVentes = useMemo(() => {
@@ -129,11 +123,11 @@ const SearchClient = () => {
       </div>
 
       <div className="flex-1 mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredVentes.map((vente) => {
+        {filteredVentes.map((vente, index) => {
           const isAnnule = normalizeString(get(vente, "ETAT", "")) === "annule";
           return (
             <div
-              key={get(vente, "_id", Math.random().toString(36).slice(2))}
+              key={get(vente, "_id", null) ?? index}
               style={{
                 backgroundColor: isAnnule ? "#ff334e" : "#61D1B7",
                 animation: isAnnule ? "blink 1s infinite" : "none",

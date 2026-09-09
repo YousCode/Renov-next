@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { useRouter } from 'next/navigation';
 import Navbar from "@/components/Navbar";
@@ -10,18 +9,7 @@ import { faCalendarAlt, faSearch, faChartBar, faArrowRight } from "@fortawesome/
 const Dashboard = () => {
   const user = useSelector((state) => state.Auth?.user ?? null);
 
-  // On retire la référence à t("…"), en mettant directement les chaînes
-  const [statusFilterCalendar, setStatusFilterCalendar] = useState("À faire");
-  const [assignedToFilterCalendar, setAssignedToFilterCalendar] = useState({ name: '', value: '' });
-  const [projectFilterCalendar, setProjectFilterCalendar] = useState({ name: "Tous projets", value: "all" });
-
   const router = useRouter();
-
-  useEffect(() => {
-    if (user) {
-      setAssignedToFilterCalendar({ name: user.name, value: user._id });
-    }
-  }, [user]);
 
   const today = new Date().toISOString().split('T')[0];
 

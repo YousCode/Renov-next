@@ -1,15 +1,13 @@
 import connectToDatabase from '../../../lib/mongodb';
 import User from '../../../models/user';
-import jwt from 'jsonwebtoken';
-import { setCookie } from 'cookies-next';
 import { validatePassword } from '../../../utils/validatePassword'; // Assurez-vous d'avoir cette fonction utilitaire
-import config from '../../../config';
+import { requireAuth } from '../../../lib/auth';
 
 // maxAge du cookie en SECONDES (1 an), aligné sur l'expiration du JWT
-const COOKIE_MAX_AGE = 31557600;
-const JWT_MAX_AGE = "1y";
 
-export default async function handler(req, res) {
+// Création de compte réservée aux admins (pas d'inscription publique : sinon
+// n'importe qui pourrait se créer un accès à la base clients)
+async function handler(req, res) {
   try {
     await connectToDatabase();
   } catch (err) {
@@ -53,26 +51,15 @@ export default async function handler(req, res) {
       });
     }
 
-    let token = null;
-    if (workspace_id) {
-      let cookieOptions = { maxAge: COOKIE_MAX_AGE, httpOnly: true };
-      if (config.ENVIRONMENT === "development") {
-        cookieOptions = { ...cookieOptions, secure: false, domain: "localhost", sameSite: "Lax" };
-      } else {
-        cookieOptions = { ...cookieOptions, secure: true, sameSite: "lax" };
-      }
-
-      token = jwt.sign({ _id: user._id }, config.secret, { expiresIn: JWT_MAX_AGE });
-      setCookie('jwt', token, { req, res, ...cookieOptions });
-    }
-
     const safeUser = user.toObject();
     delete safeUser.password;
     delete safeUser.invitation_token;
-    return res.status(200).send({ user: safeUser, token, ok: true });
+    return res.status(201).send({ user: safeUser, ok: true });
   } catch (error) {
     console.log("e", error);
     if (error.code === 11000) return res.status(409).send({ ok: false, code: "USER_ALREADY_REGISTERED" });
     return res.status(500).send({ ok: false, code: "SERVER_ERROR" });
   }
 }
+
+export default requireAuth(handler, { roles: ['admin'] });

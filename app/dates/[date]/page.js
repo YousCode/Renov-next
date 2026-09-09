@@ -61,33 +61,36 @@ function generateUniqueBCNumber(existingBCNumbers) {
 // 1.2) Hook personnalisé pour gérer l'état global des ventes
 //--------------------------------------------------------------------
 function useSales(dateFilter) {
-  const [sales, setSales] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const fetchSalesData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const url = dateFilter ? `/api/ventes?date=${dateFilter}` : "/api/ventes";
-      const response = await fetch(url, { credentials: "include" });
-      if (!response.ok) throw new Error("Failed to fetch sales data");
-      const data = await response.json();
-      setSales(data.data || []);
-    } catch (err) {
-      setError(`Error: ${err.message}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [dateFilter]);
+  // "version" s'incrémente à chaque refresh ; la clé de requête identifie
+  // la réponse attendue. loading est dérivé (pas de setState synchrone dans l'effet).
+  const [version, setVersion] = useState(0);
+  const requestKey = `${dateFilter ?? ""}#${version}`;
+  const [result, setResult] = useState({ key: null, sales: [], error: null });
 
   useEffect(() => {
-    fetchSalesData();
-  }, [fetchSalesData]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const url = dateFilter ? `/api/ventes?date=${dateFilter}` : "/api/ventes";
+        const response = await fetch(url, { credentials: "include" });
+        if (!response.ok) throw new Error("Failed to fetch sales data");
+        const data = await response.json();
+        if (!cancelled) setResult({ key: requestKey, sales: data.data || [], error: null });
+      } catch (err) {
+        // en cas d'échec on garde les ventes déjà affichées
+        if (!cancelled) setResult((r) => ({ key: requestKey, sales: r.sales, error: `Error: ${err.message}` }));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [dateFilter, requestKey]);
 
-  const refreshSales = () => fetchSalesData();
+  const setSales = useCallback(
+    (updater) => setResult((r) => ({ ...r, sales: typeof updater === "function" ? updater(r.sales) : updater })),
+    []
+  );
+  const refreshSales = useCallback(() => setVersion((v) => v + 1), []);
 
-  return { sales, loading, error, setSales, refreshSales };
+  return { sales: result.sales, loading: result.key !== requestKey, error: result.error, setSales, refreshSales };
 }
 
 // 1.3) Skeleton loader pour la page planning

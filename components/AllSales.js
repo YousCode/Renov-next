@@ -9,7 +9,6 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
-  useRef,
 } from "react";
 import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -391,30 +390,27 @@ const AllSales = () => {
   const [modalSale,setModalSale] = useState(null);
   const [hiddenSales,setHiddenSales] = useState(()=>typeof window==="undefined"?[]:JSON.parse(localStorage.getItem("hiddenSales")||"[]"));
 
-  const abortRef = useRef(null);
-
-  const fetchSales = useCallback(async ()=>{
-    setLoading(true);
-    if (abortRef.current) abortRef.current.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try{
-      const res = await fetch("/api/ventes", { signal: controller.signal });
-      if(!res.ok) throw new Error(res.statusText);
-      const data = await res.json();
-      setSales(processSalesData(data.data || []));
-    }catch(err){
-      if (err?.name !== "AbortError") setError(err.message);
-    } finally{
-      setLoading(false);
-    }
-  },[]);
+  // "version" force un rechargement (après sauvegarde) ; les setState n'ont lieu
+  // qu'après la réponse réseau, jamais de façon synchrone dans l'effet
+  const [version, setVersion] = useState(0);
+  const refetchSales = useCallback(()=>setVersion(v=>v+1),[]);
 
   useEffect(()=>{
-    fetchSales();
-    return ()=> { if (abortRef.current) abortRef.current.abort(); };
-  },[fetchSales]);
+    const controller = new AbortController();
+    (async ()=>{
+      try{
+        const res = await fetch("/api/ventes", { signal: controller.signal });
+        if(!res.ok) throw new Error(res.statusText);
+        const data = await res.json();
+        setSales(processSalesData(data.data || []));
+      }catch(err){
+        if (err?.name !== "AbortError") setError(err.message);
+      } finally{
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return ()=> controller.abort();
+  },[version]);
 
   // Filtres
   const filteredSales = useMemo(()=>sales.filter(s=>{
@@ -494,7 +490,7 @@ const AllSales = () => {
       });
       if(!res.ok) throw new Error(await res.text());
       toast.success("Sauvegardé !");
-      setModalSale(null); fetchSales();
+      setModalSale(null); refetchSales();
     }catch(err){ toast.error(err.message);}
   };
 
@@ -523,8 +519,8 @@ const AllSales = () => {
       <SalesTable
         sales={paginatedSales} showAllSales={showAllSales}
         onDoubleClick={setModalSale}
-        onEdit={s=>window.location.assign(`/sales/edit/${s._id}`)}
-        onDetails={s=>window.location.assign(`/file/details/${s._id}`)}
+        onEdit={s=>router.push(`/sales/edit/${s._id}`)}
+        onDetails={s=>router.push(`/file/details/${s._id}`)}
         onCopy={handleCopySale} onHide={handleHideSale}
       />
 

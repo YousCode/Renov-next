@@ -1,8 +1,9 @@
 import connectToDatabase from "../../../lib/mongodb";
+import { requireAuth } from "../../../lib/auth";
 import Vente from "../../../models/ventes";
 
 // GET /api/ventes/search?q=dupont
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", ["GET"]);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
@@ -43,3 +44,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ success: false, message: err.message });
   }
 }
+
+// Données clients : accès réservé aux utilisateurs authentifiés
+export default requireAuth(handler);

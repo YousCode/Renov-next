@@ -10,6 +10,7 @@ const LOGOUT_USER = 'LOGOUT_USER';
 export const setUser = (user) => ({
   type: SET_USER,
   payload: {
+    _id: user._id,
     email: user.email,
     name: user.name,
     language: user.language,
