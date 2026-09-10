@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 import { Menu, Transition } from "@headlessui/react";
 import Link from "next/link";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -14,6 +14,7 @@ import { faBars, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 export const Navbar = () => {
   const dispatch = useDispatch();
+  const isAdmin = useSelector((state) => state.Auth.user?.role === "admin");
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -103,6 +104,20 @@ export const Navbar = () => {
                       </Link>
                     )}
                   </Menu.Item>
+                  {isAdmin && (
+                    <Menu.Item>
+                      {({ active }) => (
+                        <Link
+                          href="/admin/utilisateurs"
+                          className={`${
+                            active ? "bg-green-700" : ""
+                          } group flex w-full items-center rounded-md px-2 py-1 text-white transition-colors text-sm font-semibold`}
+                        >
+                          Utilisateurs
+                        </Link>
+                      )}
+                    </Menu.Item>
+                  )}
                   <Menu.Item>
                     {({ active }) => (
                       <button

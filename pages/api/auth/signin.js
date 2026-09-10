@@ -25,20 +25,22 @@ export default async function handler(req, res) {
   if (!email || !password) return res.status(400).send({ ok: false, code: "EMAIL_AND_PASSWORD_REQUIRED" });
 
   try {
-    // correspondance exacte d'abord, puis insensible à la casse : la base
-    // contient des comptes historiques avec des majuscules dans l'email
+    // La base contient des doublons d'emails à la casse près (ex. Martyrabord@ / martyrabord@) :
+    // on teste le mot de passe sur chaque compte correspondant, correspondance exacte en premier,
+    // au lieu de s'arrêter au premier trouvé (sinon l'autre compte ne peut jamais se connecter).
     const cleanEmail = String(email).trim();
-    let user = await User.findOne({ email: cleanEmail });
-    if (!user) {
-      const escaped = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      user = await User.findOne({ email: { $regex: `^${escaped}$`, $options: "i" } });
-    }
-    if (!user) {
+    const escaped = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const candidates = await User.find({ email: { $regex: `^${escaped}$`, $options: "i" } });
+    if (!candidates.length) {
       return res.status(401).send({ ok: false, code: "USER_NOT_EXISTS" });
     }
+    candidates.sort((x, y) => (y.email === cleanEmail) - (x.email === cleanEmail));
 
-    const match = await user.comparePassword(password);
-    if (!match) {
+    let user = null;
+    for (const candidate of candidates) {
+      if (await candidate.comparePassword(password)) { user = candidate; break; }
+    }
+    if (!user) {
       return res.status(401).send({ ok: false, code: "EMAIL_OR_PASSWORD_INVALID" });
     }
 

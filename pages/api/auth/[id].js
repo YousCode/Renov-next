@@ -3,6 +3,7 @@ import connectToDatabase from '../../../lib/mongodb';
 import User from '../../../models/user';
 import { capture } from '../../../sentry.js';
 import { requireAuth } from '../../../lib/auth';
+import { validatePassword } from '../../../utils/validatePassword';
 
 // Champs qu'un utilisateur peut modifier sur son propre compte ; seul un admin peut changer le rôle
 const SELF_EDITABLE = ['name', 'language', 'password'];
@@ -43,6 +44,9 @@ async function handler(req, res) {
         Object.entries(req.body || {}).filter(([k, v]) => allowed.includes(k) && v !== undefined && v !== '')
       );
       if (updates.password) {
+        if (!validatePassword(updates.password)) {
+          return res.status(400).send({ ok: false, code: 'PASSWORD_NOT_VALIDATED' });
+        }
         const user = await User.findById(id);
         if (!user) return res.status(404).send({ ok: false, code: 'USER_NOT_FOUND' });
         user.password = updates.password;
