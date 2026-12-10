@@ -16,7 +16,7 @@ async function handler(req, res) {
   }
 
   try {
-    const users = await User.find({}).select('-password -invitation_token').lean();
+    const users = await User.find({}).select('-mfa_secret -mfa_pending_secret').lean();
     return res.status(200).json({ success: true, data: users });
   } catch (error) {
     console.error("Error fetching users:", error);

@@ -9,8 +9,7 @@ import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBars, faXmark } from "@fortawesome/free-solid-svg-icons";
 
-// À supprimer si vous ne l’utilisez pas dans votre Redux store
-// import { logoutUser } from "../path/to/authSlice";
+import { logoutUser } from "../redux/reducers/authReducer";
 
 export const Navbar = () => {
   const dispatch = useDispatch();
@@ -28,10 +27,12 @@ export const Navbar = () => {
   async function logout() {
     try {
       await axios.post("/api/auth/logout");
-      // dispatch(logoutUser()); // si vous avez une action Redux "logoutUser"
-      router.push("/");
     } catch (error) {
       console.error("Logout failed:", error);
+    } finally {
+      // vider l'utilisateur en mémoire, sinon la page de connexion renvoie au tableau de bord
+      dispatch(logoutUser());
+      router.replace("/");
     }
   }
 
@@ -161,6 +162,11 @@ export const Navbar = () => {
                 </span>
               </Link>
             ))}
+            <div className="w-2/3 border-t border-white/30 pt-4 flex flex-col items-center space-y-3">
+              <Link href="/account" className="text-white hover:text-gray-200">Mon compte</Link>
+              {isAdmin && <Link href="/admin/utilisateurs" className="text-white hover:text-gray-200">Utilisateurs</Link>}
+              <button onClick={logout} className="text-white hover:text-gray-200">Se déconnecter</button>
+            </div>
           </div>
         </div>
       </Transition>

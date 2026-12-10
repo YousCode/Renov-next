@@ -788,7 +788,7 @@ export default function DateDetails() {
     // confirmation obligatoire : la suppression est définitive
     const confirmation = await Swal.fire({
       title: "Supprimer ce rendez-vous ?",
-      text: "Cette action est définitive.",
+      text: "Il ira dans la corbeille : un administrateur pourra le restaurer.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Supprimer",

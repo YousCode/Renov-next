@@ -26,6 +26,26 @@ const toISO = (d) => {
   return isNaN(dt.getTime()) ? "" : dt.toISOString().split("T")[0];
 };
 
+const DATE_KEYS = ["DATE DE VENTE", "PREVISION CHANTIER", "DATE PIT", "DATE TRAVAUX"];
+
+// Version du formulaire : dates au format des champs <input type="date">
+const normalizeSale = (s = {}) => ({
+  ...s,
+  ...Object.fromEntries(DATE_KEYS.map((k) => [k, toISO(s[k])])),
+});
+
+// Le formulaire ne connaît que le jour : on garde l'heure d'origine du rendez-vous
+// (sinon chaque sauvegarde remettait le RDV à 00:00)
+const keepTime = (day, original) => {
+  if (!day) return day;
+  const orig = original ? new Date(original) : null;
+  if (!orig || isNaN(orig.getTime())) return day;
+  if (toISO(orig) === day) return orig.toISOString();
+  const d = new Date(`${day}T00:00:00.000Z`);
+  d.setUTCHours(orig.getUTCHours(), orig.getUTCMinutes(), 0, 0);
+  return d.toISOString();
+};
+
 // ─────────────────────────────────────────────────────────────
 // PDF Skeleton
 // ─────────────────────────────────────────────────────────────
@@ -155,6 +175,7 @@ export default function PDFEditorPage() {
   const [saving, setSaving]       = useState(false);
   const [sections, setSections]   = useState(["client","vente","travaux","planification"]);
   const debounceRef = useRef(null);
+  const originalRef = useRef(null);
   const dragSrc     = useRef(null);
   const [dragOver, setDragOver]   = useState(null);
 
@@ -164,13 +185,8 @@ export default function PDFEditorPage() {
       .then(r => r.json())
       .then(d => {
         const s = d.data || {};
-        const normalized = {
-          ...s,
-          "DATE DE VENTE":     toISO(s["DATE DE VENTE"]),
-          "PREVISION CHANTIER": toISO(s["PREVISION CHANTIER"]),
-          "DATE PIT":           toISO(s["DATE PIT"]),
-          "DATE TRAVAUX":       toISO(s["DATE TRAVAUX"]),
-        };
+        originalRef.current = s;
+        const normalized = normalizeSale(s);
         setForm(normalized);
         setPdfData(normalized);
       })
@@ -194,12 +210,17 @@ export default function PDFEditorPage() {
       const res = await fetch(`/api/ventes/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          "DATE DE VENTE": keepTime(form["DATE DE VENTE"], originalRef.current?.["DATE DE VENTE"]),
+        }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.message || res.statusText);
       const { data } = await res.json();
-      setForm(data);
-      setPdfData(data);
+      originalRef.current = data;
+      const normalized = normalizeSale(data);
+      setForm(normalized);
+      setPdfData(normalized);
       toast.success("Sauvegardé !");
     } catch (e) {
       toast.error(e.message);

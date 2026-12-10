@@ -56,7 +56,6 @@ const DEFAULT_VALUES = {
 
 const schema = yup.object({
   "NOM DU CLIENT": yup.string().required("Nom du client requis"),
-  prenom: yup.string().required("Prénom requis"),
   "ADRESSE DU CLIENT": yup.string().required("Adresse requise"),
   "TAUX TVA": yup
     .mixed()
@@ -395,9 +394,10 @@ const EditSaleImproved = () => {
               render={({ field }) => (
                 <select {...field} className="border p-2 rounded w-full">
                   <option value="">Sélectionner…</option>
-                  <option value="En attente">En attente</option>
-                  <option value="Confirmé">Confirmé</option>
-                  <option value="Annulé">Annulé</option>
+                  {/* mêmes valeurs que le planning ; une valeur inconnue est conservée telle quelle */}
+                  {[...new Set(["EN ATTENTE", "DV", "DNV", "ND", "En attente", "Confirmé", "Annulé", field.value].filter(Boolean))].map((v) => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
                 </select>
               )}
             />
