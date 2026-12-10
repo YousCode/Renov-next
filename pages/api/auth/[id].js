@@ -76,7 +76,7 @@ async function handler(req, res) {
       if (updates.status === 'REFUSED') revoke = true;
     }
     if (updates.mfa_reset) {
-      user.set({ mfa_enabled: false, mfa_secret: undefined, mfa_pending_secret: undefined });
+      user.set({ mfa_enabled: false, admin_pin: undefined, pin_length: undefined, mfa_secret: undefined, mfa_pending_secret: undefined });
       revoke = true;
     }
     if (updates.logout_all) revoke = true;
@@ -99,7 +99,7 @@ async function handler(req, res) {
         ...(updates.password ? [{ field: 'mot de passe', before: '•••', after: 'modifié' }] : []),
         ...(before.role !== user.role ? [{ field: 'rôle', before: before.role, after: user.role }] : []),
         ...(before.status !== user.status ? [{ field: 'statut', before: before.status, after: user.status }] : []),
-        ...(updates.mfa_reset ? [{ field: '2FA', before: 'active', after: 'réinitialisée' }] : []),
+        ...(updates.mfa_reset ? [{ field: 'Code admin', before: 'créé', after: 'réinitialisé' }] : []),
         ...(updates.logout_all ? [{ field: 'sessions', before: '', after: 'toutes fermées' }] : []),
         ...(before.name !== user.name ? [{ field: 'nom', before: before.name, after: user.name }] : []),
       ],

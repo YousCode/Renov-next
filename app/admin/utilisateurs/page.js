@@ -79,8 +79,8 @@ function UserRow({ user, me, onUpdated }) {
   };
 
   const resetMfa = async () => {
-    if (await confirm(`Réinitialiser la double authentification de ${who} ?`, "À sa prochaine connexion, un nouveau QR code lui sera présenté.", "Réinitialiser", true)) {
-      await save({ mfa_reset: true }, `2FA de ${who} réinitialisée`);
+    if (await confirm(`Réinitialiser le code admin de ${who} ?`, "À sa prochaine connexion, il choisira un nouveau code de 4 à 6 chiffres.", "Réinitialiser", true)) {
+      await save({ mfa_reset: true }, `Code admin de ${who} réinitialisé`);
     }
   };
 
@@ -105,8 +105,8 @@ function UserRow({ user, me, onUpdated }) {
       <td className="px-3 py-2 text-xs">
         {user.role === "admin"
           ? (user.mfa_enabled
-              ? <span className="text-green-700 font-semibold">2FA active</span>
-              : <span className="text-amber-700 font-semibold">2FA à configurer</span>)
+              ? <span className="text-green-700 font-semibold">Code admin créé</span>
+              : <span className="text-amber-700 font-semibold">Code à créer</span>)
           : <span className="text-gray-500">—</span>}
       </td>
       <td className="px-3 py-2 text-gray-500 whitespace-nowrap text-xs">{fmtDate(user.last_login_at, true)}</td>
@@ -124,7 +124,7 @@ function UserRow({ user, me, onUpdated }) {
         <div className="flex flex-col gap-1 text-xs">
           <button onClick={logoutAll} disabled={busy} className="text-left text-blue-700 hover:underline">Déconnecter partout</button>
           {user.role === "admin" && user.mfa_enabled && (
-            <button onClick={resetMfa} disabled={busy} className="text-left text-amber-700 hover:underline">Réinitialiser la 2FA</button>
+            <button onClick={resetMfa} disabled={busy} className="text-left text-amber-700 hover:underline">Réinitialiser le code admin</button>
           )}
           {!isMe && (
             <button onClick={toggleStatus} disabled={busy} className={`text-left hover:underline ${disabled ? "text-green-700" : "text-red-700"}`}>
@@ -172,7 +172,7 @@ function CreateUserForm({ onCreated }) {
         Créer le compte
       </button>
       <p className="md:col-span-5 text-xs text-gray-500">
-        Mot de passe : {PASSWORD_RULE}. Les administrateurs devront configurer la double authentification à leur première connexion.
+        Mot de passe : {PASSWORD_RULE}. Les administrateurs choisiront en plus un code de 4 à 6 chiffres à leur première connexion.
       </p>
     </form>
   );

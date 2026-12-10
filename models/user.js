@@ -29,8 +29,12 @@ const userSchema = new mongoose.Schema({
   failed_logins: { type: Number, default: 0 },
   locked_until: { type: Date },
 
-  // Double authentification (TOTP). Secrets chiffrés (AES-256-GCM), jamais renvoyés.
-  mfa_enabled: { type: Boolean, default: false },
+  // Code admin (2e étape de connexion des administrateurs) : 4 à 6 chiffres,
+  // choisi à la première connexion, haché (bcrypt), jamais renvoyé.
+  mfa_enabled: { type: Boolean, default: false }, // = code admin créé
+  admin_pin: { type: String, select: false },
+  pin_length: { type: Number },
+  // anciens secrets Google Authenticator (plus utilisés, effacés à la création du code)
   mfa_secret: { type: String, select: false },
   mfa_pending_secret: { type: String, select: false },
 
@@ -61,7 +65,7 @@ userSchema.methods.comparePassword = function(password) {
 // Champs sûrs à renvoyer au navigateur
 userSchema.methods.toSafeJSON = function() {
   const o = this.toObject();
-  for (const k of ["password", "invitation_token", "forgot_password_reset_token", "mfa_secret", "mfa_pending_secret"]) delete o[k];
+  for (const k of ["password", "invitation_token", "forgot_password_reset_token", "mfa_secret", "mfa_pending_secret", "admin_pin"]) delete o[k];
   return o;
 };
 

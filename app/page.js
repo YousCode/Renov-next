@@ -6,25 +6,34 @@ import axios from 'axios';
 import { setUser } from '../redux/reducers/authReducer';
 import s from './login.module.css';
 
-
-const CODE_LEN = 6;
+const PIN_MIN = 4;
+const PIN_MAX = 6;
 
 const ERRORS = {
   EMAIL_OR_PASSWORD_INVALID: 'Email ou mot de passe incorrect.',
   ACCOUNT_DISABLED: 'Ce compte est désactivé. Contactez un administrateur.',
-  MFA_CODE_INVALID: 'Code incorrect. Réessayez avec le code affiché maintenant.',
+  MFA_CODE_INVALID: 'Code incorrect.',
   MFA_TICKET_EXPIRED: 'Délai dépassé : reconnectez-vous.',
+  PIN_FORMAT: 'Le code doit faire de 4 à 6 chiffres.',
+  PIN_TOO_SIMPLE: 'Code trop simple (0000, 1234…) : choisissez-en un autre.',
   DB_UNAVAILABLE: 'Service momentanément indisponible, réessayez.',
 };
 
 const messageFor = (data) => {
-  const code = data?.code;
   if (data?.retryInSec) {
     const sec = data.retryInSec;
     const wait = sec >= 60 ? `${Math.ceil(sec / 60)} min` : `${sec} s`;
     return `Trop d'essais : réessayez dans ${wait}.`;
   }
-  return ERRORS[code] || 'Connexion impossible pour le moment.';
+  return ERRORS[data?.code] || 'Connexion impossible pour le moment.';
+};
+
+// Même règle que le serveur, pour prévenir avant l'envoi
+const pinTooSimple = (pin) => {
+  if (/^(\d)\1+$/.test(pin)) return true;
+  const d = pin.split('').map(Number);
+  const step = d[1] - d[0];
+  return (step === 1 || step === -1) && d.every((x, i) => i === 0 || x - d[i - 1] === step);
 };
 
 const Icon = ({ d, w = 1.6 }) => (
@@ -35,13 +44,19 @@ const Icon = ({ d, w = 1.6 }) => (
 const ICON_DEL = 'M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM17 9l-6 6M11 9l6 6';
 const ICON_CHECK = 'M5 12.5l4.5 4.5L19 7.5';
 
-/** Code à 6 chiffres : points + pavé numérique (clavier et collage acceptés). */
-function CodePad({ onSubmit, busy, error, resetKey }) {
+/**
+ * Code en points + pavé numérique (clavier et collage acceptés).
+ * - length : longueur connue → envoi automatique au dernier chiffre
+ * - sinon de min à max chiffres : envoi avec ✓ (ou automatique à max)
+ */
+function CodePad({ onSubmit, busy, error, resetKey, length, min = PIN_MIN, max = PIN_MAX }) {
   const [code, setCode] = useState('');
   const [hit, setHit] = useState(null);
   // Après une erreur, le parent remonte ce composant (key) : code vidé, points qui secouent
   const [shake, setShake] = useState(() => resetKey > 0);
   const sent = useRef(false);
+  const maxLen = length || max;
+  const minLen = length || min;
 
   useEffect(() => {
     if (!shake) return;
@@ -61,16 +76,15 @@ function CodePad({ onSubmit, busy, error, resetKey }) {
     setTimeout(() => setHit(null), 120);
     setCode((c) => {
       if (k === 'del') return c.slice(0, -1);
-      if (k === 'ok') { if (c.length === CODE_LEN) submit(c); return c; }
-      if (!/^\d$/.test(k) || c.length >= CODE_LEN) return c;
+      if (k === 'ok') { if (c.length >= minLen) submit(c); return c; }
+      if (!/^\d$/.test(k) || c.length >= maxLen) return c;
       const next = c + k;
-      if (next.length === CODE_LEN) setTimeout(() => submit(next), 120);
+      if (next.length === maxLen) setTimeout(() => submit(next), 120);
       return next;
     });
     try { navigator.vibrate?.(6); } catch { /* pas de vibration */ }
-  }, [busy, submit]);
+  }, [busy, submit, minLen, maxLen]);
 
-  // Clavier physique + collage d'un code « 123 456 »
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -79,16 +93,16 @@ function CodePad({ onSubmit, busy, error, resetKey }) {
       else if (e.key === 'Enter') press('ok');
     };
     const onPaste = (e) => {
-      const digits = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, CODE_LEN);
+      const digits = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, maxLen);
       if (!digits || busy) return;
       e.preventDefault();
       setCode(digits);
-      if (digits.length === CODE_LEN) submit(digits);
+      if (digits.length === maxLen) submit(digits);
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('paste', onPaste);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); };
-  }, [press, submit, busy]);
+  }, [press, submit, busy, maxLen]);
 
   const key = (k) => (
     <button key={k} type="button" className={`${s.key} ${hit === k ? s.hit : ''}`} onClick={() => press(k)} disabled={busy}>
@@ -96,14 +110,17 @@ function CodePad({ onSubmit, busy, error, resetKey }) {
     </button>
   );
 
+  // Longueur libre : on montre 4 points au départ, puis un de plus par chiffre tapé
+  const dots = length || Math.max(minLen, code.length);
+
   return (
     <>
       <div
         className={`${s.dots} ${shake ? s.shake : ''} ${busy ? s.busy : ''}`}
         role="img"
-        aria-label={`${code.length} chiffre${code.length > 1 ? 's' : ''} saisi${code.length > 1 ? 's' : ''} sur ${CODE_LEN}`}
+        aria-label={`${code.length} chiffre${code.length > 1 ? 's' : ''} saisi${code.length > 1 ? 's' : ''}`}
       >
-        {Array.from({ length: CODE_LEN }, (_, i) => <i key={i} className={i < code.length ? s.on : ''} />)}
+        {Array.from({ length: dots }, (_, i) => <i key={i} className={i < code.length ? s.on : ''} />)}
       </div>
       <div className={`${s.msg} ${error ? s.err : ''}`} role="status" aria-live="polite">
         {busy ? 'Vérification…' : error}
@@ -114,7 +131,7 @@ function CodePad({ onSubmit, busy, error, resetKey }) {
           <Icon d={ICON_DEL} />
         </button>
         {key('0')}
-        <button type="button" className={`${s.key} ${s.ok}`} onClick={() => press('ok')} aria-label="Valider" disabled={busy || code.length < CODE_LEN}>
+        <button type="button" className={`${s.key} ${s.ok}`} onClick={() => press('ok')} aria-label="Valider" disabled={busy || code.length < minLen}>
           <Icon d={ICON_CHECK} w={2} />
         </button>
       </div>
@@ -126,10 +143,9 @@ const HomePage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [step, setStep] = useState('login'); // login | setup | code
-  const [mfa, setMfa] = useState(null); // { mode: 'setup'|'verify', ticket, qr?, secret? }
-  const [showKey, setShowKey] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [step, setStep] = useState('login'); // login | create | confirm | code
+  const [mfa, setMfa] = useState(null); // { ticket, pinLength? }
+  const [firstPin, setFirstPin] = useState('');
   const [error, setError] = useState('');
   const [errorTick, setErrorTick] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -155,11 +171,16 @@ const HomePage = () => {
     goNext();
   };
 
+  const fail = (msg) => {
+    setError(msg);
+    setErrorTick((t) => t + 1);
+  };
+
   const backToLogin = () => {
     setMfa(null);
     setStep('login');
+    setFirstPin('');
     setError('');
-    setShowKey(false);
   };
 
   const handleSubmit = async (e) => {
@@ -169,8 +190,8 @@ const HomePage = () => {
     try {
       const { data } = await axios.post('/api/auth/signin', { email, password });
       if (data.mfa) {
-        setMfa({ mode: data.mfa, ticket: data.ticket, qr: data.qr, secret: data.secret });
-        setStep(data.mfa === 'setup' ? 'setup' : 'code');
+        setMfa({ ticket: data.ticket, pinLength: data.pinLength });
+        setStep(data.mfa === 'setup' ? 'create' : 'code');
         setPassword('');
       } else if (data.ok) {
         finish(data);
@@ -184,7 +205,8 @@ const HomePage = () => {
     }
   };
 
-  const handleCode = useCallback(async (code) => {
+  // Envoi du code (vérification, ou création à la première connexion)
+  const sendCode = useCallback(async (code) => {
     setError('');
     setSubmitting(true);
     try {
@@ -195,9 +217,12 @@ const HomePage = () => {
       if (d?.code === 'MFA_TICKET_EXPIRED') {
         backToLogin();
         setError(messageFor(d));
+      } else if (d?.code === 'PIN_TOO_SIMPLE' || d?.code === 'PIN_FORMAT') {
+        setFirstPin('');
+        setStep('create');
+        fail(messageFor(d));
       } else {
-        setError(messageFor(d));
-        setErrorTick((t) => t + 1);
+        fail(messageFor(d));
       }
     } finally {
       setSubmitting(false);
@@ -205,13 +230,23 @@ const HomePage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mfa]);
 
-  const copyKey = async () => {
-    try {
-      await navigator.clipboard.writeText(mfa.secret);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch { /* copie impossible : la clé reste lisible */ }
-  };
+  // Première connexion : 1) choisir le code
+  const chooseCode = useCallback((code) => {
+    if (pinTooSimple(code)) return fail(messageFor({ code: 'PIN_TOO_SIMPLE' }));
+    setError('');
+    setFirstPin(code);
+    setStep('confirm');
+  }, []);
+
+  // 2) le retaper
+  const confirmCode = useCallback((code) => {
+    if (code !== firstPin) {
+      setFirstPin('');
+      setStep('create');
+      return fail('Les deux codes ne correspondent pas : recommencez.');
+    }
+    sendCode(code);
+  }, [firstPin, sendCode]);
 
   const initial = (email.trim()[0] || '?').toUpperCase();
   const whoChip = (
@@ -234,7 +269,7 @@ const HomePage = () => {
           <>
             <h1 className={s.h}>Bon <em>retour</em>.</h1>
             <p className={s.p}>Connectez-vous pour retrouver votre planning et vos clients.</p>
-            <form onSubmit={handleSubmit} className={s.form} noValidate={false}>
+            <form onSubmit={handleSubmit} className={s.form}>
               <div className={s.f}>
                 <label htmlFor="email">Email</label>
                 <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
@@ -261,49 +296,27 @@ const HomePage = () => {
           </>
         )}
 
-        {step === 'setup' && mfa && (
+        {step === 'create' && mfa && (
           <>
             {whoChip}
-            <h1 className={s.h}>Première <em>connexion</em>.</h1>
-            <p className={s.p}>Pour protéger les données clients, les administrateurs confirment chaque connexion avec leur téléphone.</p>
-            <div className={s.steps}>
-              <div className={s.step}>
-                <span className={s.n}>1</span>
-                <div>
-                  <b>Installez une application d&apos;authentification</b>
-                  <small>Google Authenticator, Authy ou 1Password, sur votre téléphone.</small>
-                </div>
-              </div>
-              <div className={s.step}>
-                <span className={s.n}>2</span>
-                <div>
-                  <b>Scannez ce QR code avec l&apos;application</b>
-                  {mfa.qr && <img src={mfa.qr} alt="QR code à scanner" className={s.qr} />}
-                  {mfa.secret && (
-                    showKey ? (
-                      <div className={s.keyBox}>
-                        <code>{mfa.secret.match(/.{1,4}/g).join(' ')}</code>
-                        <button type="button" className={s.mini} onClick={copyKey}>{copied ? 'Copiée ✓' : 'Copier'}</button>
-                        <small>À coller dans l&apos;application, pas ici.</small>
-                      </div>
-                    ) : (
-                      <button type="button" className={s.textLink} onClick={() => setShowKey(true)}>
-                        Impossible de scanner ? Afficher la clé
-                      </button>
-                    )
-                  )}
-                </div>
-              </div>
-              <div className={s.step}>
-                <span className={s.n}>3</span>
-                <div>
-                  <b>Saisissez le code à 6 chiffres</b>
-                  <small>L&apos;application affiche un nouveau code toutes les 30 secondes.</small>
-                </div>
-              </div>
-            </div>
-            <button type="button" className={`${s.btn} ${s.full}`} onClick={() => { setError(''); setStep('code'); }}>
-              J&apos;ai scanné, saisir le code
+            <h1 className={s.h}>Créez votre <em>code</em>.</h1>
+            <p className={s.p}>
+              Première connexion administrateur : choisissez un code de 4 à 6 chiffres.
+              Il vous sera demandé à chaque connexion, après le mot de passe.
+            </p>
+            <CodePad key={`c${errorTick}`} onSubmit={chooseCode} busy={submitting} error={error} resetKey={errorTick} />
+          </>
+        )}
+
+        {step === 'confirm' && mfa && (
+          <>
+            {whoChip}
+            <h1 className={s.h}>Confirmez votre <em>code</em>.</h1>
+            <p className={s.p}>Tapez-le une seconde fois.</p>
+            <CodePad key={`f${errorTick}`} onSubmit={confirmCode} busy={submitting} error={error} resetKey={0}
+              length={firstPin.length} />
+            <button type="button" className={s.link} onClick={() => { setFirstPin(''); setError(''); setStep('create'); }}>
+              ← Choisir un autre code
             </button>
           </>
         )}
@@ -311,27 +324,13 @@ const HomePage = () => {
         {step === 'code' && mfa && (
           <>
             {whoChip}
-            {mfa.mode === 'setup' ? (
-              <>
-                <h1 className={s.h}>Dernière <em>étape</em>.</h1>
-                <p className={s.p}>Tapez le code à 6 chiffres affiché dans l&apos;application.</p>
-              </>
-            ) : (
-              <>
-                <h1 className={s.h}>Votre <em>code</em>.</h1>
-                <p className={s.p}>Les 6 chiffres affichés dans votre application d&apos;authentification.</p>
-              </>
-            )}
-            <CodePad key={errorTick} onSubmit={handleCode} busy={submitting} error={error} resetKey={errorTick} />
-            {mfa.mode === 'setup' ? (
-              <button type="button" className={s.link} onClick={() => { setError(''); setStep('setup'); }}>
-                ← Revoir le QR code
-              </button>
-            ) : (
-              <p className={s.p} style={{ marginTop: 18, fontSize: 12.5 }}>
-                Téléphone perdu ? Un autre administrateur peut réinitialiser votre double authentification.
-              </p>
-            )}
+            <h1 className={s.h}>Votre <em>code</em>.</h1>
+            <p className={s.p}>Le code administrateur que vous avez choisi.</p>
+            <CodePad key={`v${errorTick}`} onSubmit={sendCode} busy={submitting} error={error} resetKey={errorTick}
+              length={mfa.pinLength} />
+            <p className={s.p} style={{ marginTop: 18, fontSize: 12.5 }}>
+              Code oublié ? Un autre administrateur peut le réinitialiser.
+            </p>
           </>
         )}
 

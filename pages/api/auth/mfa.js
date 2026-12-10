@@ -4,8 +4,10 @@ import {
   tooManyAttempts, clientIp,
 } from '../../../lib/auth';
 import { checkMfaCode } from '../../../lib/mfa';
+import User from '../../../models/user';
 
-// POST /api/auth/mfa { ticket, code } — 2e étape de connexion des administrateurs
+// POST /api/auth/mfa { ticket, code } — 2e étape de connexion des administrateurs :
+// vérifie leur code (4 à 6 chiffres) ou le crée à la première connexion
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', ['POST']);
@@ -27,13 +29,21 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { ok, user, activated } = await checkMfaCode(ticket._id, req.body?.code);
-    if (!user || user.status === "REFUSED" || (user.session_version || 0) !== (ticket.sv || 0)) {
+    // Compte, session et blocage vérifiés AVANT de lire ou créer le code
+    const current = await User.findById(ticket._id);
+    if (!current || current.status === "REFUSED" || (current.session_version || 0) !== (ticket.sv || 0)) {
       return res.status(401).send({ ok: false, code: "MFA_TICKET_EXPIRED" });
     }
-    if (isLocked(user)) {
-      const retryInSec = Math.ceil((new Date(user.locked_until) - Date.now()) / 1000);
+    if (isLocked(current)) {
+      const retryInSec = Math.ceil((new Date(current.locked_until) - Date.now()) / 1000);
       return res.status(429).send({ ok: false, code: "ACCOUNT_LOCKED", retryInSec });
+    }
+
+    const { ok, user, activated, problem } = await checkMfaCode(ticket._id, req.body?.code);
+    if (!user) return res.status(401).send({ ok: false, code: "MFA_TICKET_EXPIRED" });
+    // Création du code refusée (trop simple, mauvais format) : pas un échec de connexion
+    if (problem) {
+      return res.status(400).send({ ok: false, code: problem });
     }
     if (!ok) {
       const delay = await registerFailure(user._id);
