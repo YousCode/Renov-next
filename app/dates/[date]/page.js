@@ -100,27 +100,27 @@ const COL_WIDTHS = [50, 120, 80, 80, 60, 100, 70, 60];
 function PlanningLoader() {
   return (
     <div>
-      <div className="panel overflow-x-auto mb-4">
-        <table className="min-w-full">
+      <div className="overflow-x-auto mb-4 rounded-lg shadow-sm">
+        <table className="min-w-full border border-black font-garamond text-[15px] text-black" style={{ backgroundColor: "#FFFACD" }}>
           <thead>
             <tr>
               {COLS.map(h => (
-                <th key={h} className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                <th key={h} className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody >
+          <tbody>
             {Array.from({ length: 15 }).map((_, i) => (
               <tr key={i}>
                 {COL_WIDTHS.map((w, j) => (
-                  <td key={j} className="border-b border-line-2 px-3 py-2">
+                  <td key={j} className="border border-black px-2 py-1">
                     <div
                       className="h-4 rounded animate-pulse"
                       style={{
                         width: w,
-                        backgroundColor: "var(--line-2)",
+                        backgroundColor: "#e8e0a0",
                         opacity: Math.max(0.2, 1 - i * 0.05),
                         animationDelay: `${i * 40 + j * 15}ms`,
                       }}
@@ -177,12 +177,12 @@ function SalesTable({
     const isEditing = editingId === sale._id;
 
     return (
-      <tr key={sale._id || index} className="hover:bg-soft transition-colors">
+      <tr key={sale._id || index} className="hover:bg-[#fdf6b8] transition-colors">
         {/* Colonne Heure */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
-              className="field !min-h-[36px] !py-1.5"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="time"
               value={saleTime}
               onChange={(e) => handleInputChange(e, index, "DATE DE VENTE", e.target.value)}
@@ -194,11 +194,11 @@ function SalesTable({
         </td>
 
         {/* Nom du client */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
               ref={clientNameRef}
-              className="field !min-h-[36px] !py-1.5"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="clientName"
               value={sale["NOM DU CLIENT"] || ""}
@@ -211,11 +211,11 @@ function SalesTable({
         </td>
 
         {/* Téléphone */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
               ref={phoneNumberRef}
-              className="field !min-h-[36px] !py-1.5"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="TELEPHONE"
               value={formatPhoneNumber(sale["TELEPHONE"] || "")}
@@ -228,11 +228,11 @@ function SalesTable({
         </td>
 
         {/* Ville */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
               ref={addressRef}
-              className="field !min-h-[36px] !py-1.5"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="VILLE"
               value={sale["VILLE"] || ""}
@@ -245,11 +245,11 @@ function SalesTable({
         </td>
 
         {/* Vendeur */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
               ref={orderNumberRef}
-              className="field !min-h-[36px] !py-1.5"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="VENDEUR"
               value={sale["VENDEUR"] || ""}
@@ -262,11 +262,11 @@ function SalesTable({
         </td>
 
         {/* Travaux */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
               ref={workDescriptionRef}
-              className="field !min-h-[36px] !py-1.5"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="DESIGNATION"
               value={sale["DESIGNATION"] || ""}
@@ -279,11 +279,11 @@ function SalesTable({
         </td>
 
         {/* ETAT / Résultat */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
               ref={statusRef}
-              className="field !min-h-[36px] !py-1.5"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="ETAT"
               value={sale["ETAT"] || ""}
@@ -305,18 +305,18 @@ function SalesTable({
         </td>
 
         {/* Actions */}
-        <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+        <td className="border border-black px-2 py-1 whitespace-nowrap">
           <div className="flex gap-2">
             <button
               onClick={() => handleEditSaveClick(sale["_id"])}
-              className={`w-9 h-9 grid place-items-center rounded-lg border transition-colors ${isEditing ? "border-accent text-accent bg-accent-soft" : "border-line text-ink-2 hover:border-ink-3"}`}
+              className={`${isEditing ? "bg-green-600 hover:bg-green-700" : "bg-blue-500 hover:bg-blue-600"} text-white p-2 rounded-md transition-colors`}
               title={isEditing ? "Save" : "Edit"}
             >
               <FontAwesomeIcon icon={faEdit} />
             </button>
             <button
               onClick={() => handleDeleteSale(sale["_id"])}
-              className="w-9 h-9 grid place-items-center rounded-lg border border-line text-bad hover:border-bad transition-colors"
+              className="bg-red-500 hover:bg-red-600 text-white p-2 rounded-md transition-colors"
               title="Delete"
             >
               <FontAwesomeIcon icon={faTrash} />
@@ -367,10 +367,10 @@ function AddSaleRow({
 
   return (
     <tr>
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+      <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={saleTimeRef}
-          className="field !min-h-[36px] !py-1.5"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="time"
           name="saleTime"
           value={newSale.saleTime}
@@ -379,10 +379,10 @@ function AddSaleRow({
         />
       </td>
 
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap relative">
+      <td className="border border-black px-2 py-1 whitespace-nowrap relative">
         <input
           ref={clientNameRef}
-          className="field !min-h-[36px] !py-1.5"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="clientName"
           value={newSale.clientName}
@@ -406,10 +406,10 @@ function AddSaleRow({
         )}
       </td>
 
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+      <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={phoneNumberRef}
-          className="field !min-h-[36px] !py-1.5"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="phoneNumber"
           value={formatPhoneNumber(newSale.phoneNumber)}
@@ -419,10 +419,10 @@ function AddSaleRow({
         />
       </td>
 
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+      <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={addressRef}
-          className="field !min-h-[36px] !py-1.5"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="address"
           value={newSale.address}
@@ -438,10 +438,10 @@ function AddSaleRow({
         </datalist>
       </td>
 
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+      <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={orderNumberRef}
-          className="field !min-h-[36px] !py-1.5"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="orderNumber"
           value={newSale.orderNumber}
@@ -457,10 +457,10 @@ function AddSaleRow({
         </datalist>
       </td>
 
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+      <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={workDescriptionRef}
-          className="field !min-h-[36px] !py-1.5"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="workDescription"
           value={newSale.workDescription}
@@ -470,10 +470,10 @@ function AddSaleRow({
         />
       </td>
 
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+      <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={statusRef}
-          className="field !min-h-[36px] !py-1.5"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="status"
           value={newSale.status}
@@ -489,10 +489,10 @@ function AddSaleRow({
         </datalist>
       </td>
 
-      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap">
+      <td className="border border-black px-2 py-1 whitespace-nowrap">
         <button
           onClick={handleAddSale}
-          className="btn btn-primary !h-9"
+          className="bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition-colors font-sans text-sm font-semibold"
           type="button"
         >
           Ajouter
@@ -809,7 +809,7 @@ export default function DateDetails() {
 
   // 3.8) Rendu JSX
   //-----------------------------------------------------------------
-  const MIN_ROWS = 10;
+  const MIN_ROWS = 15;
   const emptyRowsCount = Math.max(0, MIN_ROWS - filteredSales.length - 1);
 
   return (
@@ -844,44 +844,41 @@ export default function DateDetails() {
           <p>{error}</p>
         ) : (
           <>
-            <div className="panel overflow-x-auto mb-4">
+            <div className="overflow-x-auto mb-4 rounded-lg shadow-sm">
               <table
-                className="min-w-full"
-               
+                className="min-w-full border border-black font-garamond text-[15px] text-black"
+                style={{ backgroundColor: "#FFFACD" }}
               >
                 <thead>
                   <tr>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Heure
                     </th>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Nom
                     </th>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Tel
                     </th>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Ville
                     </th>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Vtc
                     </th>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Travaux
                     </th>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Résultat
                     </th>
-                    <th className="border-b border-line-2 px-3 py-2.5 text-left text-[11px] font-normal uppercase tracking-[0.14em] text-ink-3 bg-paper-2">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Actions
                     </th>
                   </tr>
                 </thead>
 
-                <tbody
-                 
-                  
-                >
+                <tbody>
                   {/* Lignes existantes (filtrées) */}
                   <SalesTable
                     filteredSales={filteredSales}
@@ -909,12 +906,12 @@ export default function DateDetails() {
                       {Array.from({ length: 7 }).map((_, j) => (
                         <td
                           key={j}
-                          className="border-b border-line-2 px-3 py-2 whitespace-nowrap"
+                          className="border border-black px-2 py-1 whitespace-nowrap"
                         >
                           &nbsp;
                         </td>
                       ))}
-                      <td className="border-b border-line-2 px-3 py-2 whitespace-nowrap"></td>
+                      <td className="border border-black px-2 py-1 whitespace-nowrap"></td>
                     </tr>
                   ))}
                 </tbody>
@@ -941,9 +938,9 @@ export default function DateDetails() {
                 ✓ Valider le planning
               </button>
 
-              <div className="panel flex items-baseline gap-3 px-5 py-3">
-                <span className="eyebrow">Total du jour</span>
-                <span className="font-display text-[26px] leading-none">{totalAmount.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>
+              <div className="flex items-baseline gap-3 px-5 py-2.5 rounded-lg border border-black font-garamond" style={{ backgroundColor: "#FFFACD" }}>
+                <span className="text-lg font-bold" style={{ color: "#c26a00" }}>Total du jour :</span>
+                <span className="text-xl font-bold text-black">{totalAmount.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>
               </div>
             </div>
           </>
