@@ -30,10 +30,10 @@ const BAN_LAT_BIAS = 48.85;
 const BAN_LNG_BIAS = 2.35;
 
 const STATUS_META = {
-  validated: { color: "#16a34a", label: "Traités",    desc: "vente validée / avec prix" },
-  mixed:     { color: "#f59e0b", label: "Partiels",   desc: "validés et annulés mêlés" },
-  cancelled: { color: "#dc2626", label: "Annulés",    desc: "vente annulée" },
-  pending:   { color: "#6b7280", label: "En attente", desc: "ni prix ni état" },
+  validated: { color: "#3f7a3a", label: "Vendus",     desc: "vente DV ou avec montant" },
+  mixed:     { color: "#a86b12", label: "Partiels",   desc: "vendus et annulés mêlés" },
+  cancelled: { color: "#b3261e", label: "Annulés",    desc: "vente annulée" },
+  pending:   { color: "#8a8178", label: "Sans suite", desc: "en attente, DNV, ND…" },
 };
 const STATUS_ORDER = ["validated", "mixed", "cancelled", "pending"];
 
@@ -59,6 +59,8 @@ const isCancelled = (sale) => norm(sale?.["ETAT"]).includes("annule");
 const isValidated = (sale) => {
   if (isCancelled(sale)) return false;
   const n = norm(sale?.["ETAT"]);
+  if (n === "dv") return true;
+  if (["dnv", "nd"].includes(n)) return false;
   if (["valide", "ok", "termine", "termin", "fini", "pose", "installe"].some((k) => n.includes(k))) {
     return true;
   }
@@ -301,103 +303,75 @@ const FitBounds = ({ points }) => {
 };
 
 const MapHeader = ({ search, onSearch, totalRevenue, totalClients, totalProjects, progress }) => (
-  <div className="px-5 py-3 bg-gradient-to-b from-white to-emerald-50/40 border-b border-emerald-100 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex items-center gap-3">
-        <span className="text-[10px] uppercase tracking-widest text-emerald-700/70 font-semibold">
-          Île-de-France
-        </span>
-        <h1 className="text-lg font-bold text-slate-900 tracking-tight font-garamond">
-          Carte des clients
-        </h1>
+  <div className="px-4 md:px-8 pt-6 md:pt-8 pb-4">
+    <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+      <div>
+        <div className="eyebrow">Île-de-France</div>
+        <h1 className="h-display text-[36px] md:text-[44px] leading-none mt-1">Carte des <em>clients</em>.</h1>
       </div>
-
-      <Kpi label="Clients"  value={totalClients.toLocaleString("fr-FR")} />
-      <Kpi label="Projets"  value={totalProjects.toLocaleString("fr-FR")} />
-      <Kpi label="Revenu"   value={fmtMoney(totalRevenue)} accent />
-
-      <div className="ml-auto relative">
+      <div className="flex gap-6">
+        <Kpi label="Clients" value={totalClients.toLocaleString("fr-FR")} />
+        <Kpi label="Projets" value={totalProjects.toLocaleString("fr-FR")} />
+        <Kpi label="Signé" value={fmtMoney(totalRevenue)} />
+      </div>
+      <div className="relative w-full sm:w-72 sm:ml-auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3 pointer-events-none" aria-hidden="true">
+          <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5" />
+        </svg>
         <input
           type="search"
           value={search}
           onChange={(e) => onSearch(e.target.value)}
-          placeholder="Nom, ville, vendeur, BC, mars 2026…"
-          className="pl-8 pr-3 py-1.5 border border-emerald-200 rounded-md text-slate-800 w-64 bg-white/80 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7db86e] focus:border-[#7db86e] text-sm"
+          placeholder="Nom, ville, vendeur, mars 2026…"
+          className="field !pl-10"
+          aria-label="Filtrer la carte"
         />
-        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">⌕</span>
       </div>
     </div>
 
     {progress.total > 0 && progress.done < progress.total && (
-      <div className="mt-3 flex items-center gap-2">
-        <div className="flex-1 h-1 bg-emerald-100 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-[#2da58d] transition-[width] duration-300"
-            style={{ width: `${(progress.done / progress.total) * 100}%` }}
-          />
+      <div className="mt-3 flex items-center gap-3">
+        <div className="flex-1 h-1 bg-soft rounded-full overflow-hidden">
+          <div className="h-full transition-[width] duration-300" style={{ width: `${(progress.done / progress.total) * 100}%`, background: "var(--accent)" }} />
         </div>
-        <span className="text-[11px] text-slate-500 tabular-nums">
-          Géocodage {progress.done} / {progress.total}
-        </span>
+        <span className="text-[11.5px] text-ink-3 tabular-nums">Placement des adresses {progress.done} / {progress.total}</span>
       </div>
     )}
   </div>
 );
 
-const Kpi = ({ label, value, accent = false }) => (
-  <div className="flex flex-col leading-tight">
-    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{label}</span>
-    <span className={`text-base font-bold tabular-nums ${accent ? "text-[#2da58d]" : "text-slate-800"}`}>
-      {value}
-    </span>
+const Kpi = ({ label, value }) => (
+  <div className="leading-tight">
+    <div className="eyebrow">{label}</div>
+    <div className="font-display text-[22px] tabular-nums mt-0.5">{value}</div>
   </div>
 );
 
 const MapLegend = ({ stats, total, filter, onFilter }) => (
-  <div className="absolute bottom-4 left-4 z-[500] bg-white/95 backdrop-blur-sm border border-emerald-100 rounded-xl shadow-lg overflow-hidden text-xs w-64">
-    <div className="px-3 py-2 bg-gradient-to-b from-white to-emerald-50/50 border-b border-emerald-100">
-      <div className="text-[10px] uppercase tracking-widest text-emerald-700/80 font-semibold">Légende</div>
-      <div className="text-slate-500 text-[11px] mt-0.5">Cliquez pour filtrer la carte</div>
-    </div>
-    <ul className="divide-y divide-emerald-50">
+  <div className="absolute top-3 left-3 md:top-auto md:bottom-4 md:left-4 z-[500] bg-paper border border-line rounded-2xl shadow-sm overflow-hidden text-[12.5px] w-56">
+    <div className="px-3.5 pt-3 pb-1.5 eyebrow">Filtrer</div>
+    <ul>
       {STATUS_ORDER.map((s) => {
         const meta = STATUS_META[s];
         const active = filter === s;
         return (
           <li key={s}>
             <button
+              type="button"
               onClick={() => onFilter(active ? "all" : s)}
-              className={`w-full flex items-center gap-2 px-3 py-2 text-left transition ${
-                active ? "bg-emerald-50" : "hover:bg-slate-50"
-              }`}
+              className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-left transition-colors ${active ? "bg-accent-soft" : "hover:bg-soft"} ${filter !== "all" && !active ? "opacity-50" : ""}`}
+              title={meta.desc}
             >
-              <span className="relative flex w-3 h-3 items-center justify-center">
-                {s === "validated" && (
-                  <span
-                    className="absolute inline-block w-3 h-3 rounded-full opacity-40 marker-pulse"
-                    style={{ backgroundColor: meta.color }}
-                  />
-                )}
-                <span
-                  className="relative inline-block w-2.5 h-2.5 rounded-full ring-2 ring-white"
-                  style={{ backgroundColor: meta.color }}
-                />
-              </span>
-              <span className="flex-1">
-                <span className="font-semibold text-slate-800">{meta.label}</span>
-                <span className="block text-[10px] text-slate-500 leading-tight">{meta.desc}</span>
-              </span>
-              <span className="tabular-nums text-slate-700 font-semibold">{stats[s]}</span>
+              <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: meta.color }} />
+              <span className="flex-1">{meta.label}</span>
+              <span className="tabular-nums text-ink-3">{stats[s]}</span>
             </button>
           </li>
         );
       })}
     </ul>
     {filter !== "all" && (
-      <button
-        onClick={() => onFilter("all")}
-        className="w-full px-3 py-1.5 text-[11px] text-emerald-700 hover:bg-emerald-50 border-t border-emerald-100 font-semibold"
-      >
+      <button type="button" onClick={() => onFilter("all")} className="w-full px-3.5 py-2 text-[12px] text-accent hover:bg-soft border-t border-line-2">
         Tout afficher ({total})
       </button>
     )}
@@ -405,9 +379,9 @@ const MapLegend = ({ stats, total, filter, onFilter }) => (
 );
 
 const LoadingOverlay = () => (
-  <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-sm z-[500] pointer-events-none">
-    <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-white shadow-md ring-1 ring-emerald-100 text-slate-700 text-sm">
-      <span className="w-2 h-2 rounded-full bg-[#2da58d] animate-pulse" />
+  <div className="absolute inset-0 flex items-center justify-center z-[500] pointer-events-none">
+    <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-paper border border-line shadow-sm text-ink-2 text-[13px]">
+      <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: "var(--accent)" }} />
       Chargement des ventes…
     </div>
   </div>
@@ -415,15 +389,10 @@ const LoadingOverlay = () => (
 
 const EmptyOverlay = ({ onReset }) => (
   <div className="absolute inset-0 flex items-center justify-center z-[500] pointer-events-none">
-    <div className="px-4 py-3 rounded-xl bg-white shadow-md ring-1 ring-emerald-100 text-slate-700 text-sm pointer-events-auto text-center">
-      <div className="font-semibold text-slate-800">Aucun client à afficher</div>
-      <div className="text-[12px] text-slate-500 mt-0.5">Essayez un autre filtre ou une autre recherche.</div>
-      <button
-        onClick={onReset}
-        className="mt-2 px-3 py-1 text-[12px] rounded-full bg-[#2da58d] text-white hover:bg-[#258a76] transition"
-      >
-        Réinitialiser
-      </button>
+    <div className="px-5 py-4 rounded-2xl bg-paper border border-line shadow-sm text-center pointer-events-auto">
+      <div className="font-display text-[18px]">Aucun client à afficher</div>
+      <div className="text-[12.5px] text-ink-3 mt-0.5">Essayez un autre filtre ou une autre recherche.</div>
+      <button type="button" onClick={onReset} className="btn mt-3">Réinitialiser</button>
     </div>
   </div>
 );
@@ -465,70 +434,69 @@ const ClientMarker = ({ point }) => {
       >
         <Tooltip direction="top" offset={[0, -8]} opacity={1}>
           <div className="text-[12px] leading-tight">
-            <div className="font-bold text-slate-900">{point.name}</div>
-            <div className="text-slate-500">
+            <div className="font-bold text-ink">{point.name}</div>
+            <div className="text-ink-3">
               {point.sales.length} projet{point.sales.length > 1 ? "s" : ""} · {STATUS_META[status].label}
             </div>
           </div>
         </Tooltip>
         <Popup>
           <div className="text-[12px] min-w-[240px]">
-            <div className="font-bold text-base text-slate-900 mb-1">{point.name}</div>
-            <div className="text-slate-600 mb-2">
+            <div className="font-display text-[18px] text-ink mb-1">{point.name}</div>
+            <div className="text-ink-2 mb-2">
               {point.address && <div>{point.address}</div>}
               <div>{point.cp} {point.city}</div>
               {point.phone && (
                 <div className="mt-1">
-                  📞{" "}
                   <a
                     href={`tel:${String(point.phone).replace(/\s/g, "")}`}
-                    className="text-[#2da58d] font-semibold hover:underline"
+                    className="text-accent font-semibold hover:underline"
                   >
                     {point.phone}
                   </a>
                 </div>
               )}
             </div>
-            <div className="flex items-center justify-between border-t border-slate-200 pt-2">
+            <div className="flex items-center justify-between border-t border-line-2 pt-2">
               <span
                 className="px-2 py-0.5 rounded-full text-white text-[11px] font-semibold"
                 style={{ backgroundColor: color }}
               >
                 {STATUS_META[status].label}
               </span>
-              <span className="text-slate-700 font-medium">
+              <span className="text-ink-2 font-medium">
                 {point.sales.length} projet{point.sales.length > 1 ? "s" : ""}
               </span>
             </div>
             {totalTTC > 0 && (
-              <div className="text-slate-700 mt-1">
+              <div className="text-ink-2 mt-1">
                 Total : <strong>{fmtMoney(totalTTC)}</strong>
               </div>
             )}
             {designations.length > 0 && (
-              <div className="text-slate-500 mt-1 text-[11px]">
+              <div className="text-ink-3 mt-1 text-[11px]">
                 {designations.join(" · ")}
               </div>
             )}
             {/* Accès direct aux fiches de vente du client */}
-            <ul className="mt-2 border-t border-slate-200 pt-2 space-y-1 max-h-32 overflow-y-auto">
+            <ul className="mt-2 border-t border-line-2 pt-2 space-y-1 max-h-32 overflow-y-auto">
               {point.sales.slice(0, 6).map((s) => (
                 <li key={s._id} className="flex items-center justify-between gap-2">
                   <a
                     href={`/file/details/${s._id}`}
-                    className="text-[#2da58d] font-semibold hover:underline truncate"
+                    className="text-accent font-semibold hover:underline truncate"
                     title="Ouvrir la fiche"
                   >
                     {new Date(s["DATE DE VENTE"]).toLocaleDateString("fr-FR")}
                     {s["DESIGNATION"] ? ` — ${s["DESIGNATION"]}` : ""}
                   </a>
-                  <span className="text-slate-600 tabular-nums shrink-0">
+                  <span className="text-ink-2 tabular-nums shrink-0">
                     {saleAmount(s) > 0 ? fmtMoney(saleAmount(s)) : ""}
                   </span>
                 </li>
               ))}
               {point.sales.length > 6 && (
-                <li className="text-[11px] text-slate-400">
+                <li className="text-[11px] text-ink-3">
                   + {point.sales.length - 6} autre{point.sales.length - 6 > 1 ? "s" : ""} vente{point.sales.length - 6 > 1 ? "s" : ""}
                 </li>
               )}
@@ -584,7 +552,7 @@ const ClientsMap = () => {
   const isEmpty = !loading && !error && points.length > 0 && visiblePoints.length === 0;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-82px)]">
+    <div className="flex flex-col h-[calc(100dvh-64px-env(safe-area-inset-bottom,0px))] md:h-[100dvh]">
       <MapHeader
         search={search}
         onSearch={setSearch}
@@ -594,10 +562,10 @@ const ClientsMap = () => {
         progress={progress}
       />
 
-      <div className="flex-1 relative">
+      <div className="flex-1 relative mx-4 md:mx-8 mb-4 md:mb-8 rounded-2xl overflow-hidden border border-line">
         {loading && <LoadingOverlay />}
         {error && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[500] bg-red-100 border border-red-300 text-red-700 rounded-md px-3 py-1 text-sm shadow-sm">
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[500] bg-paper border border-line text-bad rounded-full px-4 py-1.5 text-[13px] shadow-sm">
             Erreur : {error}
           </div>
         )}

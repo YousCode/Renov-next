@@ -20,7 +20,7 @@ function buildCsp(nonce) {
     "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://www.gravatar.com",
     "font-src 'self' data:",
     // adresses (BAN), OCR des justificatifs (tesseract : moteur + données de langue)
-    "connect-src 'self' https://api-adresse.data.gouv.fr https://cdn.jsdelivr.net https://tessdata.projectnaptha.com data: blob:",
+    "connect-src 'self' https://api-adresse.data.gouv.fr data: blob:",
     "worker-src 'self' blob:",
     "frame-src 'self' blob:",
     "media-src 'self'",
