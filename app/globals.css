@@ -3,27 +3,73 @@
 @tailwind utilities;
 
 :root {
-  --foreground-rgb: 0, 0, 0;
-  --background-start-rgb: 214, 219, 220;
-  --background-end-rgb: 255, 255, 255;
-}
+  /* Palette commune aux CRM (Amane / ADAT), accent vert Renov */
+  --bg: #faf8f4;
+  --bg2: #f3efe8;
+  --glass: #ffffff;
+  --soft: rgba(17, 17, 17, 0.035);
+  --line: rgba(17, 17, 17, 0.16);
+  --line-2: rgba(17, 17, 17, 0.08);
+  --fg: #111111;
+  --fg-2: #4a443e;
+  --fg-3: #6e675f;
+  --accent: #3f7a3a;
+  --accent-soft: rgba(63, 122, 58, 0.1);
+  --ok: #3f7a3a;
+  --warn: #a86b12;
+  --bad: #b3261e;
+  --rail: 88px;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-start-rgb: 0, 0, 0;
-    --background-end-rgb: 0, 0, 0;
-  }
+  --foreground-rgb: 17, 17, 17;
+  --background-start-rgb: 250, 248, 244;
+  --background-end-rgb: 250, 248, 244;
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(var(--background-end-rgb))
-    )
-    rgb(var(--background-start-rgb));
+  color: var(--fg);
+  background: var(--bg);
+  font-family: var(--f-ui), "Futura", "Century Gothic", system-ui, sans-serif;
+  font-size: 14.5px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Barre de navigation : à gauche sur ordinateur, en bas sur téléphone */
+body:has(.app-rail) {
+  padding-left: var(--rail);
+}
+@media (max-width: 767px) {
+  body:has(.app-rail) {
+    padding-left: 0;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@layer components {
+  /* Panneau blanc à bord fin */
+  .panel {
+    @apply bg-glass border border-line-2 rounded-xl;
+  }
+  .eyebrow {
+    @apply text-xs uppercase tracking-[0.18em] text-ink-3;
+  }
+  .h-display {
+    @apply font-display font-normal leading-[1.1] text-ink;
+  }
+  .h-display em {
+    @apply italic text-accent;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-line bg-glass text-ink text-sm font-medium tracking-wide whitespace-nowrap transition-colors hover:border-ink-3 disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-ink border-ink text-paper hover:bg-accent hover:border-accent hover:text-white;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs border border-line-2 text-ink-2 whitespace-nowrap;
+  }
+  .field {
+    @apply w-full min-h-[42px] rounded-lg border border-line-2 bg-glass px-3 py-2 text-ink outline-none transition-colors focus:border-accent;
+  }
 }
 
 @layer utilities {

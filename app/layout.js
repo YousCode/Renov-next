@@ -8,7 +8,7 @@ import { display, ui } from './fonts';
 import './globals.css';
 
 // Pile système — chargement instantané, zéro requête réseau au boot.
-const interClassName = "font-sans antialiased";
+const interClassName = "font-ui antialiased";
 
 export const metadata = {
   title: "Renov Habitat",
