@@ -3,13 +3,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDispatch, useSelector } from 'react-redux';
 import axios from 'axios';
-import { Bodoni_Moda, Jost } from 'next/font/google';
 import { setUser } from '../redux/reducers/authReducer';
 import s from './login.module.css';
 
-// Polices des autres CRM, servies par le site lui-même (aucun appel externe)
-const display = Bodoni_Moda({ subsets: ['latin'], weight: ['400'], style: ['normal', 'italic'], variable: '--f-display' });
-const ui = Jost({ subsets: ['latin'], weight: ['300', '400', '500'], variable: '--f-ui' });
 
 const CODE_LEN = 6;
 
@@ -226,7 +222,7 @@ const HomePage = () => {
   );
 
   return (
-    <div className={`${s.screen} ${display.variable} ${ui.variable}`}>
+    <div className={s.screen}>
       <main className={s.inner}>
         <div className={s.logo}>
           <img src="/logo.png" alt="" />

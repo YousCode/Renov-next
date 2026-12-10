@@ -4,6 +4,7 @@ import ReduxProvider from './ReduxProvider';
 import ClientProvider from '../components/ClientProvider';
 import ToastProvider from '../components/ToastProvider';
 import { connection } from 'next/server';
+import { display, ui } from './fonts';
 import './globals.css';
 
 // Pile système — chargement instantané, zéro requête réseau au boot.
@@ -20,7 +21,7 @@ export const metadata = {
 export default async function RootLayout({ children }) {
   await connection();
   return (
-    <html lang="fr">
+    <html lang="fr" className={`${display.variable} ${ui.variable}`}>
       <body className={interClassName}>
         <ReduxProvider>
           <ClientProvider>
