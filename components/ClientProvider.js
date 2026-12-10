@@ -17,8 +17,8 @@ const ClientProvider = ({ children }) => {
       try {
         const response = await axios.get("/api/auth/me");
         if (response.data.ok) {
-          const { _id, email, name, language, role } = response.data.user;
-          dispatch(setUser({ _id, email, name, language, role }));
+          // setUser ne garde que les champs utiles (dont rôle, code admin, dernière connexion)
+          dispatch(setUser(response.data.user));
         }
       } catch (error) {
         if (error?.response?.status === 401) {

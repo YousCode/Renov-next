@@ -9,6 +9,8 @@ import React, {
 } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
+import { PageHeader, EtatChip } from "@/components/ui";
+import { todayLocal } from "@/lib/planning";
 import Swal from "sweetalert2";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
@@ -17,16 +19,13 @@ import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
 // 1.1) Helpers / Fonctions utilitaires externes
 //--------------------------------------------------------------------
 
-// Formate la date pour l'en-tête (ex: "Planning du Mardi 07/03/2023")
-function formatHeaderDate(dateStr) {
-  if (!dateStr) return "";
-  const days = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-  const dateObj = new Date(dateStr);
-  const dayName = days[dateObj.getUTCDay()];
-  const day = String(dateObj.getUTCDate()).padStart(2, "0");
-  const month = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
-  const year = dateObj.getUTCFullYear();
-  return `Planning du ${dayName} ${day}/${month}/${year}`;
+// Titre de page : « Jeudi 10 décembre » (mois en italique)
+function titleDate(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00.000Z`);
+  if (isNaN(d.getTime())) return dateStr;
+  const jour = d.toLocaleDateString("fr-FR", { weekday: "long", timeZone: "UTC" });
+  const mois = d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
+  return <>{jour.charAt(0).toUpperCase() + jour.slice(1)} <em>{mois}</em></>;
 }
 
 // Normalise "DATE DE VENTE" pour toujours comparer en YYYY-MM-DD
@@ -98,31 +97,21 @@ function useSales(dateFilter) {
 const COLS = ["Heure","Nom","Tel","Ville","Vtc","Travaux","Résultat","Actions"];
 const COL_WIDTHS = [50, 120, 80, 80, 60, 100, 70, 60];
 
-function PlanningLoader({ formattedDate, router }) {
+function PlanningLoader() {
   return (
-    <div className="p-6 font-garamond">
-      <div className="flex justify-between items-center mb-4">
-        <button
-          onClick={() => router.back()}
-          className="px-4 py-2 bg-gray-700 text-white rounded-lg"
-        >
-          Retour
-        </button>
-        <h2 className="text-2xl text-black font-bold">{formattedDate}</h2>
-      </div>
-
-      <div className="overflow-x-auto mb-4">
-        <table className="min-w-full border border-black" style={{ backgroundColor: "#FFFACD" }}>
-          <thead style={{ backgroundColor: "#FFFACD" }}>
+    <div>
+      <div className="overflow-x-auto mb-4 rounded-lg shadow-sm">
+        <table className="min-w-full border border-black font-garamond text-[15px] text-black" style={{ backgroundColor: "#FFFACD" }}>
+          <thead>
             <tr>
               {COLS.map(h => (
-                <th key={h} className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                <th key={h} className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody style={{ backgroundColor: "#FFFACD" }} className="divide-y divide-gray-200">
+          <tbody>
             {Array.from({ length: 15 }).map((_, i) => (
               <tr key={i}>
                 {COL_WIDTHS.map((w, j) => (
@@ -193,7 +182,7 @@ function SalesTable({
         <td className="border border-black px-2 py-1 whitespace-nowrap">
           {isEditing ? (
             <input
-              className="border text-black p-2 rounded-md w-full"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="time"
               value={saleTime}
               onChange={(e) => handleInputChange(e, index, "DATE DE VENTE", e.target.value)}
@@ -209,7 +198,7 @@ function SalesTable({
           {isEditing ? (
             <input
               ref={clientNameRef}
-              className="border p-2 rounded-md w-full"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="clientName"
               value={sale["NOM DU CLIENT"] || ""}
@@ -226,7 +215,7 @@ function SalesTable({
           {isEditing ? (
             <input
               ref={phoneNumberRef}
-              className="border p-2 rounded-md w-full"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="TELEPHONE"
               value={formatPhoneNumber(sale["TELEPHONE"] || "")}
@@ -243,7 +232,7 @@ function SalesTable({
           {isEditing ? (
             <input
               ref={addressRef}
-              className="border p-2 rounded-md w-full"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="VILLE"
               value={sale["VILLE"] || ""}
@@ -260,7 +249,7 @@ function SalesTable({
           {isEditing ? (
             <input
               ref={orderNumberRef}
-              className="border p-2 rounded-md w-full"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="VENDEUR"
               value={sale["VENDEUR"] || ""}
@@ -277,7 +266,7 @@ function SalesTable({
           {isEditing ? (
             <input
               ref={workDescriptionRef}
-              className="border p-2 rounded-md w-full"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="DESIGNATION"
               value={sale["DESIGNATION"] || ""}
@@ -294,7 +283,7 @@ function SalesTable({
           {isEditing ? (
             <input
               ref={statusRef}
-              className="border p-2 text-black rounded-md w-full"
+              className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
               type="text"
               name="ETAT"
               value={sale["ETAT"] || ""}
@@ -302,7 +291,7 @@ function SalesTable({
               list="status-options"
             />
           ) : (
-            sale["ETAT"] || ""
+            <EtatChip etat={sale["ETAT"]} />
           )}
           {/* Datalist en mode édition seulement */}
           {isEditing && (
@@ -317,17 +306,17 @@ function SalesTable({
 
         {/* Actions */}
         <td className="border border-black px-2 py-1 whitespace-nowrap">
-          <div className="flex space-x-2">
+          <div className="flex gap-2">
             <button
               onClick={() => handleEditSaveClick(sale["_id"])}
-              className={`bg-${isEditing ? "green" : "blue"}-500 text-white p-2 rounded-md`}
+              className={`${isEditing ? "bg-green-600 hover:bg-green-700" : "bg-blue-500 hover:bg-blue-600"} text-white p-2 rounded-md transition-colors`}
               title={isEditing ? "Save" : "Edit"}
             >
               <FontAwesomeIcon icon={faEdit} />
             </button>
             <button
               onClick={() => handleDeleteSale(sale["_id"])}
-              className="bg-red-500 text-white p-2 rounded-md"
+              className="bg-red-500 hover:bg-red-600 text-white p-2 rounded-md transition-colors"
               title="Delete"
             >
               <FontAwesomeIcon icon={faTrash} />
@@ -381,7 +370,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={saleTimeRef}
-          className="border text-black p-2 rounded-md w-full"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="time"
           name="saleTime"
           value={newSale.saleTime}
@@ -393,7 +382,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap relative">
         <input
           ref={clientNameRef}
-          className="border p-2 rounded-md w-full"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="clientName"
           value={newSale.clientName}
@@ -403,11 +392,11 @@ function AddSaleRow({
         />
         {isSearching && <div>Searching...</div>}
         {searchResults.length > 0 && (
-          <ul className="absolute bg-white shadow-lg mt-1 max-h-60 overflow-auto z-10">
+          <ul className="absolute panel shadow-lg mt-1 max-h-60 overflow-auto z-10">
             {searchResults.map((sale, idx) => (
               <li
                 key={idx}
-                className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-200"
+                className="px-4 py-2 hover:bg-soft cursor-pointer border-b border-line-2"
                 onMouseDown={(event) => handleSelectSale(sale, event)}
               >
                 {sale["NOM DU CLIENT"]} - {sale["TELEPHONE"]}
@@ -420,7 +409,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={phoneNumberRef}
-          className="border text-black p-2 rounded-md w-full"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="phoneNumber"
           value={formatPhoneNumber(newSale.phoneNumber)}
@@ -433,7 +422,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={addressRef}
-          className="border p-2 rounded-md w-full"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="address"
           value={newSale.address}
@@ -452,7 +441,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={orderNumberRef}
-          className="border p-2 rounded-md w-full"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="orderNumber"
           value={newSale.orderNumber}
@@ -471,7 +460,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={workDescriptionRef}
-          className="border p-2 rounded-md w-full"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="workDescription"
           value={newSale.workDescription}
@@ -484,7 +473,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap">
         <input
           ref={statusRef}
-          className="border p-2 text-black rounded-md w-full"
+          className="border border-gray-400 bg-white text-black p-1.5 rounded-md w-full outline-none focus:border-black"
           type="text"
           name="status"
           value={newSale.status}
@@ -503,7 +492,7 @@ function AddSaleRow({
       <td className="border border-black px-2 py-1 whitespace-nowrap">
         <button
           onClick={handleAddSale}
-          className="bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition duration-300"
+          className="bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition-colors font-sans text-sm font-semibold"
           type="button"
         >
           Ajouter
@@ -788,7 +777,7 @@ export default function DateDetails() {
     // confirmation obligatoire : la suppression est définitive
     const confirmation = await Swal.fire({
       title: "Supprimer ce rendez-vous ?",
-      text: "Cette action est définitive.",
+      text: "Il ira dans la corbeille : un administrateur pourra le restaurer.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Supprimer",
@@ -823,91 +812,73 @@ export default function DateDetails() {
   const MIN_ROWS = 15;
   const emptyRowsCount = Math.max(0, MIN_ROWS - filteredSales.length - 1);
 
-  const formattedDate = formatHeaderDate(date);
-
   return (
     <>
       <Navbar />
 
-      <div className="p-6 font-garamond">
-        {/* Bouton retour + navigation de jour + titre */}
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-          <button
-            onClick={() => router.back()}
-            className="px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white rounded-lg transition-colors"
-          >
-            Retour
-          </button>
-
-          <h2 className="text-2xl text-black font-bold flex items-center gap-2">
-            <button
-              onClick={() => router.push(`/dates/${shiftDate(date, -1)}`)}
-              title="Jour précédent"
-              className="px-3 py-1 bg-gray-700 hover:bg-gray-800 text-white rounded-lg text-lg leading-none transition-colors"
-            >
-              ‹
+      <div className="px-4 md:px-8 pt-6 md:pt-8 pb-14 max-w-[1500px]">
+        {/* Titre + navigation de jour */}
+        <PageHeader
+          eyebrow={
+            <button onClick={() => router.push(`/planning?semaine=${date}`)} className="hover:text-ink transition-colors">
+              ‹ Planning de la semaine
             </button>
-            <span>{formattedDate}</span>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => router.push(`/dates/${e.target.value}`)}
-              className="border border-gray-400 p-1 rounded-md text-sm bg-white/70 cursor-pointer"
-            />
-            <button
-              onClick={() => router.push(`/dates/${shiftDate(date, 1)}`)}
-              title="Jour suivant"
-              className="px-3 py-1 bg-gray-700 hover:bg-gray-800 text-white rounded-lg text-lg leading-none transition-colors"
-            >
-              ›
-            </button>
-          </h2>
-        </div>
+          }
+          title={titleDate(date)}
+          sub={loading ? "Chargement…" : `${filteredSales.length} rendez-vous`}
+        >
+          <button onClick={() => router.push(`/dates/${shiftDate(date, -1)}`)} title="Jour précédent" className="btn !px-3 text-lg">‹</button>
+          <button onClick={() => router.push(`/dates/${todayLocal()}`)} disabled={date === todayLocal()} className="btn">Aujourd&apos;hui</button>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => e.target.value && router.push(`/dates/${e.target.value}`)}
+            className="field !w-auto !min-h-[40px] cursor-pointer"
+          />
+          <button onClick={() => router.push(`/dates/${shiftDate(date, 1)}`)} title="Jour suivant" className="btn !px-3 text-lg">›</button>
+        </PageHeader>
 
         {loading ? (
-          <PlanningLoader formattedDate={formattedDate} router={router} />
+          <PlanningLoader />
         ) : error ? (
           <p>{error}</p>
         ) : (
           <>
-            <div className="overflow-x-auto mb-4">
+            <div className="overflow-x-auto mb-4 rounded-lg shadow-sm">
               <table
-                className="min-w-full divide-y divide-gray-200 border border-black"
+                className="min-w-full border border-black font-garamond text-[15px] text-black"
                 style={{ backgroundColor: "#FFFACD" }}
               >
-                <thead style={{ backgroundColor: "#FFFACD" }}>
+                <thead>
                   <tr>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Heure
                     </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Nom
                     </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Tel
                     </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Ville
                     </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Vtc
                     </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Travaux
                     </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Résultat
                     </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
+                    <th className="border border-black px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-black">
                       Actions
                     </th>
                   </tr>
                 </thead>
 
-                <tbody
-                  style={{ backgroundColor: "#FFFACD" }}
-                  className="divide-y divide-gray-200"
-                >
+                <tbody>
                   {/* Lignes existantes (filtrées) */}
                   <SalesTable
                     filteredSales={filteredSales}
@@ -957,24 +928,19 @@ export default function DateDetails() {
                     icon: "success",
                     confirmButtonText: "OK",
                   }).then(() => {
-                    router.push("/dashboard");
+                    router.push(`/planning?semaine=${date}`);
                   });
                   // Jouer un son
                   new Audio("/bell-sound.mp3").play();
                 }}
-                className="bg-blue-500 text-white py-2 px-5 rounded-lg hover:bg-blue-600 active:bg-blue-700 shadow transition duration-300 font-semibold"
+                className="btn btn-primary"
               >
                 ✓ Valider le planning
               </button>
 
-              <div
-                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-black"
-                style={{ backgroundColor: "#FFFACD" }}
-              >
-                <span className="text-lg font-bold" style={{ color: "orange" }}>
-                  Total € :
-                </span>
-                <span className="text-lg font-bold text-black">{totalAmount.toFixed(2)}</span>
+              <div className="flex items-baseline gap-3 px-5 py-2.5 rounded-lg border border-black font-garamond" style={{ backgroundColor: "#FFFACD" }}>
+                <span className="text-lg font-bold" style={{ color: "#c26a00" }}>Total du jour :</span>
+                <span className="text-xl font-bold text-black">{totalAmount.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>
               </div>
             </div>
           </>

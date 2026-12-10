@@ -1,11 +1,16 @@
-const config = {
-    // même secret que lib/auth.js ; le fallback disparaîtra quand JWT_SECRET
-    // sera défini sur Vercel (toutes les sessions seront alors invalidées une fois)
-    secret: process.env.JWT_SECRET || process.env.SECRET_KEY || 'YOUR_SECRET_KEY',
-    ENVIRONMENT: process.env.NODE_ENV,
-    
+// Configuration serveur centralisée.
+// En production, JWT_SECRET est OBLIGATOIRE : un secret par défaut permettrait
+// à n'importe qui de forger un jeton admin.
+const isProd = process.env.NODE_ENV === "production";
 
-  };
-  
-  export default config;
-  
+const secret = process.env.JWT_SECRET || process.env.SECRET_KEY;
+if (!secret && isProd && process.env.NEXT_PHASE !== "phase-production-build") {
+  throw new Error("JWT_SECRET doit être défini en production");
+}
+
+const config = {
+  secret: secret || "dev-only-secret-ne-pas-utiliser-en-prod",
+  ENVIRONMENT: process.env.NODE_ENV,
+};
+
+export default config;

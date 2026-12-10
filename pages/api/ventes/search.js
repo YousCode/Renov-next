@@ -25,6 +25,8 @@ async function handler(req, res) {
     const ventes = await Vente.find({
       $or: [
         { "NOM DU CLIENT": regex },
+        { "prenom": regex },
+        { "CP": regex },
         { "VENDEUR": regex },
         { "TELEPHONE": regex },
         { "NUMERO BC": regex },
@@ -34,11 +36,11 @@ async function handler(req, res) {
       ],
     })
       .sort({ "DATE DE VENTE": -1 })
-      .limit(50)
+      .limit(150)
       .lean()
       .exec();
 
-    res.setHeader("Cache-Control", "private, max-age=10");
+    res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).json({ success: true, data: ventes, totalItems: ventes.length });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

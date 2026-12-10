@@ -1,556 +1,244 @@
 "use client";
 
-// --------------------------------------------
-// AllSalesImproved.jsx – version sans la colonne « MONTANT »
-// --------------------------------------------
-
-import React, {
-  useState,
-  useEffect,
-  useMemo,
-  useCallback,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faEdit,
-  faFile,
-  faTrash,
-  faCopy,
-  faDownload,
-  faTimes,
-} from "@fortawesome/free-solid-svg-icons";
-import Confetti from "react-confetti";
-import useWindowSize from "react-use/lib/useWindowSize";
 import { toast } from "react-toastify";
-import clsx from "clsx";
+import { Page, PageHeader, Kpi, EtatChip } from "@/components/ui";
+import { euros, etatKey } from "@/lib/planning";
 
-// -----------------------------------------------
-// Constantes & Helpers
-// -----------------------------------------------
-const ITEMS_PER_PAGE = 500;
+const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const PAGE = 200;
 
-const months = [
-  "Janvier","Février","Mars","Avril","Mai","Juin",
-  "Juillet","Août","Septembre","Octobre","Novembre","Décembre",
+const norm = (v) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const n = (v) => {
+  const x = Number(String(v ?? "").replace(/[%€\s ]/g, "").replace(",", "."));
+  return Number.isFinite(x) ? x : 0;
+};
+// anciens enregistrements : champ « MONTANT TTC » parfois suivi d'une espace
+const ttcOf = (s) => n(s["MONTANT TTC"] ?? s["MONTANT TTC "]);
+const htOf = (s) => {
+  const ht = n(s["MONTANT HT"]);
+  if (ht) return ht;
+  const tva = n(s["TAUX TVA"]);
+  return ttcOf(s) && tva ? Math.round((ttcOf(s) / (1 + tva / 100)) * 100) / 100 : 0;
+};
+const comOf = (s) => n(s["Montant commissions en €"]);
+const paidOf = (s) => (s.payments || []).reduce((t, p) => t + n(p.montant), 0);
+const isCancelled = (s) => ["ANNULE", "ANNULÉ"].includes(etatKey(s["ETAT"]));
+const fmtDay = (v) => {
+  const d = new Date(v);
+  return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "UTC" });
+};
+
+const COLS = [
+  { key: "date", label: "Date", get: (s) => new Date(s["DATE DE VENTE"]).getTime() || 0 },
+  { key: "client", label: "Client", get: (s) => norm(s["NOM DU CLIENT"]) },
+  { key: "ville", label: "Ville", get: (s) => norm(s["VILLE"]), hide: "hidden lg:table-cell" },
+  { key: "vendeur", label: "Vendeur", get: (s) => norm(s["VENDEUR"]), hide: "hidden md:table-cell" },
+  { key: "bc", label: "BC", get: (s) => norm(s["NUMERO BC"]), hide: "hidden xl:table-cell" },
+  { key: "travaux", label: "Travaux", get: (s) => norm(s["DESIGNATION"]), hide: "hidden lg:table-cell" },
+  { key: "etat", label: "État", get: (s) => etatKey(s["ETAT"]) },
+  { key: "ttc", label: "TTC", get: ttcOf, num: true },
+  { key: "ht", label: "HT", get: htOf, num: true, hide: "hidden md:table-cell" },
+  { key: "com", label: "Commission", get: comOf, num: true, hide: "hidden xl:table-cell" },
+  { key: "paid", label: "Payé", get: (s) => (ttcOf(s) ? paidOf(s) / ttcOf(s) : 0), num: true, hide: "hidden md:table-cell" },
 ];
 
-const normalizeString = (str) => {
-  if (str === null || str === undefined || str === "") return "";
-  return String(str).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-};
-
-const formatDate = (dateStr) => {
-  if (!dateStr) return "";
-  const date = new Date(dateStr);
-  return isNaN(date.getTime()) ? "" : date.toLocaleDateString("fr-FR");
-};
-
-const formatNumber = (value) => {
-  const number = parseFloat(value);
-  if (isNaN(number)) return value || "";
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: "EUR",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(number);
-};
-
-function calculateCommission(sale) {
-  const caHT = parseFloat(sale["MONTANT HT"]) || 0;
-  const percent = { T1: 0.2, T2: 0.17, T3: 0.15, T4: 0.12, T5: 0.1, T6: 0.06 }[sale["BAREME COM"]] ?? 0.1;
-  return (caHT * percent).toFixed(2);
-}
-
-function getBaremeBgColor(b) {
-  return { T1:"bg-green-300",T2:"bg-blue-300",T3:"bg-purple-300",T4:"bg-yellow-300",T6:"bg-red-300" }[b] || "";
-}
-
-const parseTVA = (raw) => {
-  const s = String(raw ?? "").replace("%","").replace(",",".").trim();
-  const n = Number(s);
-  if (!Number.isFinite(n)) return null;
-  // borne douce : 0–20
-  return Math.max(0, Math.min(20, n));
-};
-
-// -------------------------------------------------
-// Nettoyage / déduplication
-// -------------------------------------------------
-function processSalesData(salesData) {
-  const unique = [], seen = new Set();
-  salesData.forEach((sale) => {
-    const id = `${normalizeString(sale["NOM DU CLIENT"])}|${formatDate(sale["DATE DE VENTE"])}|${sale["MONTANT TTC"]}|${sale["VENDEUR"]}`;
-    if (seen.has(id)) return; seen.add(id);
-
-    let ht = parseFloat(sale["MONTANT HT"]);
-    let ttc = parseFloat(sale["MONTANT TTC"]);
-    let taux = parseTVA(sale["TAUX TVA"]);
-
-    if (taux !== null) {
-      if (isNaN(ttc) && !isNaN(ht)) ttc = ht * (1 + taux / 100);
-      if (isNaN(ht) && !isNaN(ttc)) ht = ttc / (1 + taux / 100);
-    }
-
-    sale["MONTANT HT"] = (ht ?? 0).toFixed(2);
-    sale["MONTANT TTC"] = (ttc ?? 0).toFixed(2);
-    sale["TAUX TVA"]      = taux !== null ? `${taux}%` : "";
-    sale["BAREME COM"]    = sale["BAREME COM"] || "T5";
-    sale["MONTANT COMMISSIONS"] = calculateCommission(sale);
-
-    unique.push(sale);
+function csvOf(rows) {
+  const head = ["Date", "Heure", "Civilité", "Nom", "Prénom", "Téléphone", "Adresse", "CP", "Ville", "Vendeur", "BC", "Désignation", "État", "TVA %", "TTC", "HT", "Commission", "Payé", "Observation"];
+  const esc = (v) => {
+    const s = String(v ?? "");
+    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const dec = (x) => (x ? String(x).replace(".", ",") : "");
+  const lines = rows.map((s) => {
+    const d = new Date(s["DATE DE VENTE"]);
+    return [
+      isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { timeZone: "UTC" }),
+      isNaN(d) ? "" : d.toISOString().slice(11, 16),
+      s["CIVILITE"], s["NOM DU CLIENT"], s["prenom"], s["TELEPHONE"], s["ADRESSE DU CLIENT"], s["CP"], s["VILLE"],
+      s["VENDEUR"], s["NUMERO BC"], s["DESIGNATION"], s["ETAT"], dec(s["TAUX TVA"]),
+      dec(ttcOf(s)), dec(htOf(s)), dec(comOf(s)), dec(paidOf(s)), s["OBSERVATION"],
+    ].map(esc).join(";");
   });
-  return unique;
+  return "﻿" + [head.join(";"), ...lines].join("\r\n");
 }
 
-// ------------------------------------------------------------------
-// Loader
-// ------------------------------------------------------------------
-const Loader = () => (
-  <div className="flex items-center justify-center py-8">
-    <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-600" />
-  </div>
-);
+export default function AllSales() {
+  const router = useRouter();
+  const [now] = useState(() => new Date());
+  const [period, setPeriod] = useState({ all: false, month: now.getMonth(), year: now.getFullYear() });
+  const [state, setState] = useState({ key: null, sales: [], error: null });
+  const [q, setQ] = useState("");
+  const [etat, setEtat] = useState("");
+  const [sort, setSort] = useState({ key: "date", dir: -1 });
+  const [limit, setLimit] = useState(PAGE);
 
-// ------------------------------------------------------------------
-// Barre de filtres & contrôles
-// ------------------------------------------------------------------
-const FiltersBar = ({
-  showAllSales,toggleShowAll,
-  searchTerm,onSearchChange,
-  sortField,setSortField,
-  sortOrder,setSortOrder,
-  copyCSV,downloadCSV,
-  selectedMonth,setSelectedMonth,
-  selectedYear,setSelectedYear,
-}) => (
-  <div className="flex flex-col items-center w-full mb-2 text-[10px]">
-    <div className="flex flex-wrap items-center justify-center gap-1 mb-1">
-      <button type="button" onClick={toggleShowAll} className="px-2 py-1 bg-blue-500 text-white rounded">
-        {showAllSales ? "Afficher mensuelles" : "Afficher toutes"}
-      </button>
-      <input
-        value={searchTerm} onChange={onSearchChange}
-        placeholder="Rechercher"
-        className="w-40 p-1 border border-gray-300 rounded"
-        aria-label="Rechercher"
-      />
-      <select value={sortField} onChange={e=>setSortField(e.target.value)} className="p-1 border rounded">
-        {["DATE DE VENTE","NOM DU CLIENT","MONTANT HT","MONTANT TTC","VENDEUR","DESIGNATION","PREVISION CHANTIER"]
-          .map(f=>(<option key={f} value={f}>{f}</option>))}
-      </select>
-      <select value={sortOrder} onChange={e=>setSortOrder(e.target.value)} className="p-1 border rounded">
-        <option value="asc">Asc</option><option value="desc">Desc</option>
-      </select>
-      <button type="button" onClick={copyCSV} className="px-2 py-1 bg-purple-500 text-white rounded" title="Copier CSV">
-        <FontAwesomeIcon icon={faCopy}/>
-      </button>
-      <button type="button" onClick={downloadCSV} className="px-2 py-1 bg-green-500 text-white rounded" title="Télécharger CSV">
-        <FontAwesomeIcon icon={faDownload}/>
-      </button>
-    </div>
+  const reqKey = period.all ? "all" : `${period.year}-${period.month}`;
 
-    {!showAllSales && (
-      <div className="flex gap-1 flex-wrap justify-center">
-        {months.map((m,i)=>(
-          <button type="button" key={m} onClick={()=>setSelectedMonth(i)}
-            className={clsx("px-1 py-1 rounded whitespace-nowrap",
-              selectedMonth===i?"bg-blue-500 text-white":"bg-gray-600 text-white")}>
-            {m}
-          </button>
-        ))}
-        <select value={selectedYear} onChange={e=>setSelectedYear(+e.target.value)} className="p-1 bg-gray-600 text-white rounded">
-          {Array.from({length:10},(_,k)=>new Date().getFullYear()-k).map(y=>(
-            <option key={y} value={y}>{y}</option>
-          ))}
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const url = period.all ? "/api/ventes" : `/api/ventes?month=${period.month}&year=${period.year}`;
+    fetch(url, { signal: ctrl.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(r.status === 401 ? "Session expirée, reconnectez-vous." : "Chargement impossible.");
+        return r.json();
+      })
+      .then((d) => setState({ key: reqKey, sales: d.data || [], error: null }))
+      .catch((e) => e.name !== "AbortError" && setState({ key: reqKey, sales: [], error: e.message }));
+    return () => ctrl.abort();
+  }, [period, reqKey]);
+
+  const loading = state.key !== reqKey;
+
+  const rows = useMemo(() => {
+    const t = norm(q.trim());
+    const col = COLS.find((c) => c.key === sort.key) || COLS[0];
+    return state.sales
+      .filter((s) => !etat || etatKey(s["ETAT"]) === etat)
+      .filter((s) => !t || ["NOM DU CLIENT", "prenom", "TELEPHONE", "ADRESSE DU CLIENT", "VILLE", "CP", "VENDEUR", "DESIGNATION", "NUMERO BC"].some((k) => norm(s[k]).includes(t)))
+      .sort((a, b) => {
+        const A = col.get(a), B = col.get(b);
+        return (A < B ? -1 : A > B ? 1 : 0) * sort.dir;
+      });
+  }, [state.sales, q, etat, sort]);
+
+  const totals = useMemo(() => {
+    let ttc = 0, ht = 0, com = 0, dv = 0;
+    for (const s of rows) {
+      if (isCancelled(s)) continue;
+      ttc += ttcOf(s); ht += htOf(s); com += comOf(s);
+      if (etatKey(s["ETAT"]) === "DV") dv++;
+    }
+    return { ttc, ht, com, dv };
+  }, [rows]);
+
+  const etatsDispo = useMemo(() => [...new Set(state.sales.map((s) => etatKey(s["ETAT"])).filter(Boolean))].sort(), [state.sales]);
+
+  const shiftMonth = (d) => {
+    setLimit(PAGE);
+    setPeriod((p) => {
+      const m = p.month + d;
+      return { ...p, all: false, month: (m + 12) % 12, year: p.year + Math.floor(m / 12) };
+    });
+  };
+
+  const download = () => {
+    if (!rows.length) return toast.info("Rien à exporter");
+    const url = URL.createObjectURL(new Blob([csvOf(rows)], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ventes-${period.all ? "toutes" : `${period.year}-${String(period.month + 1).padStart(2, "0")}`}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const toggleSort = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: key === "date" || COLS.find((c) => c.key === key)?.num ? -1 : 1 }));
+
+  return (
+    <Page>
+      <PageHeader
+        eyebrow="Ventes"
+        title={period.all ? <>Toutes les <em>ventes</em></> : <>{MOIS[period.month]} <em>{period.year}</em></>}
+        sub={loading ? "Chargement…" : `${rows.length} vente${rows.length > 1 ? "s" : ""}${rows.length !== state.sales.length ? ` sur ${state.sales.length}` : ""}`}
+      >
+        <div className="flex items-center gap-1.5">
+          <button type="button" className="btn !px-3" onClick={() => shiftMonth(-1)} aria-label="Mois précédent">‹</button>
+          <button type="button" className={`btn ${!period.all && period.month === now.getMonth() && period.year === now.getFullYear() ? "btn-primary" : ""}`} onClick={() => { setLimit(PAGE); setPeriod({ all: false, month: now.getMonth(), year: now.getFullYear() }); }}>Ce mois</button>
+          <button type="button" className="btn !px-3" onClick={() => shiftMonth(1)} aria-label="Mois suivant">›</button>
+        </div>
+        <button type="button" className={`btn ${period.all ? "btn-primary" : ""}`} onClick={() => { setLimit(PAGE); setPeriod((p) => ({ ...p, all: !p.all })); }}>
+          {period.all ? "Par mois" : "Tout afficher"}
+        </button>
+        <button type="button" className="btn" onClick={download}>Exporter (Excel)</button>
+      </PageHeader>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-5">
+        <Kpi label="Chiffre TTC" value={euros(totals.ttc)} hint="hors annulées" loading={loading} />
+        <Kpi label="Chiffre HT" value={euros(totals.ht)} hint="hors annulées" loading={loading} />
+        <Kpi label="Ventes DV" value={totals.dv} hint={`sur ${rows.length} ligne${rows.length > 1 ? "s" : ""}`} loading={loading} />
+        <Kpi label="Commissions" value={euros(totals.com)} hint="selon barème" loading={loading} />
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} placeholder="Filtrer : nom, téléphone, ville, vendeur, BC…" className="field flex-1" aria-label="Filtrer les ventes" />
+        <select value={etat} onChange={(e) => { setEtat(e.target.value); setLimit(PAGE); }} className="field sm:w-48 cursor-pointer" aria-label="Filtrer par état">
+          <option value="">Tous les états</option>
+          {etatsDispo.map((e) => <option key={e} value={e}>{e === "EN ATTENTE" ? "En attente" : e}</option>)}
         </select>
       </div>
-    )}
-  </div>
-);
 
-// ------------------------------------------------------------------
-// Tableau des ventes
-// ------------------------------------------------------------------
-const SalesTable = ({
-  sales,showAllSales,onDoubleClick,onEdit,onDetails,onCopy,onHide,
-}) => (
-  <div className="w-full overflow-x-auto mb-8 text-[10px]">
-    <table className="min-w-full bg-white text-gray-800">
-      <thead className="bg-gray-700 text-white">
-        {showAllSales ? (
-          <tr>{[
-            "DATE DE VENTE","NOM DU CLIENT","prenom","NUMERO BC","ADRESSE DU CLIENT",
-            "CODE INTERP etage","VILLE","CP","TELEPHONE","VENDEUR",
-            "DESIGNATION","TAUX TVA","MONTANT TTC","MONTANT HT",
-            "PREVISION CHANTIER","OBSERVATION","Actions",
-          ].map(h=><th key={h} className="border px-1 py-1">{h}</th>)}</tr>
-        ) : (
-          <tr>{[
-            "Date vente","Client","VENDEUR","BC","désignation produit",
-            "Montant vente TTC (€)","TVA","CA HT (€)","Barème COM",
-            "Montant commissions en €","Actions",
-          ].map(h=><th key={h} className="border px-1 py-1">{h}</th>)}</tr>
-        )}
-      </thead>
-      <tbody>
-        {sales.map((sale)=>{
-          const cancelled = normalizeString(sale.ETAT)==="annule";
-          const warnAddr  = !sale["ADRESSE DU CLIENT"] || !sale.VILLE;
-          const rowClass  = clsx({"bg-red-200 animate-pulse":cancelled,"animate-pulse bg-yellow-100":warnAddr});
-          const ttc = parseFloat(sale["MONTANT TTC"])||0,
-                ht  = parseFloat(sale["MONTANT HT"]) ||0;
-          const paid = (sale.payments||[]).reduce((s,p)=>s+parseFloat(p.montant||0),0);
-          const progress = ttc>0?paid/ttc*100:0;
+      {state.error && <p className="mb-4 text-bad">{state.error}</p>}
 
-          return (
-            <tr key={sale._id} className={`${rowClass} hover:bg-gray-100`} onDoubleClick={()=>onDoubleClick(sale)}>
-              {showAllSales ? (
-                <>
-                  <td className="border px-1 py-1">{formatDate(sale["DATE DE VENTE"])}</td>
-                  <td className="border px-1 py-1">{sale["NOM DU CLIENT"]}</td>
-                  <td className="border px-1 py-1">{sale["prenom"]||""}</td>
-                  <td className="border px-1 py-1">{sale["NUMERO BC"]}</td>
-                  <td className="border px-1 py-1">{sale["ADRESSE DU CLIENT"]}</td>
-                  <td className="border px-1 py-1">{sale["CODE INTERP etage"]}</td>
-                  <td className="border px-1 py-1">{sale["VILLE"]}</td>
-                  <td className="border px-1 py-1">{sale["CP"]}</td>
-                  <td className="border px-1 py-1">{sale["TELEPHONE"]}</td>
-                  <td className="border px-1 py-1">{sale["VENDEUR"]}</td>
-                  <td className="border px-1 py-1">{sale["DESIGNATION"]}</td>
-                  <td className="border px-1 py-1">{sale["TAUX TVA"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ttc)}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ht)}</td>
-                  <td className="border px-1 py-1">{sale["PREVISION CHANTIER"]?formatDate(sale["PREVISION CHANTIER"]):""}</td>
-                  <td className="border px-1 py-1">{sale["OBSERVATION"]}</td>
-                  <td className="border px-1 py-1"><ActionButtons sale={sale} {...{onEdit,onDetails,onCopy,onHide}}/></td>
-                </>
-              ) : (
-                <>
-                  <td className="border px-1 py-1 relative">
-                    {formatDate(sale["DATE DE VENTE"])}
-                    <div className="absolute bottom-0 left-0 w-full h-1 bg-gray-300">
-                      <div className="bg-green-500 h-1" style={{width:`${progress}%`}}/>
-                    </div>
-                  </td>
-                  <td className="border px-1 py-1">{sale["NOM DU CLIENT"]}</td>
-                  <td className="border px-1 py-1">{sale["VENDEUR"]}</td>
-                  <td className="border px-1 py-1">{sale["NUMERO BC"]}</td>
-                  <td className="border px-1 py-1">{sale["DESIGNATION"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ttc)}</td>
-                  <td className="border px-1 py-1">{sale["TAUX TVA"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ht)}</td>
-                  <td className={`border px-1 py-1 ${getBaremeBgColor(sale["BAREME COM"])}`}>{sale["BAREME COM"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(sale["MONTANT COMMISSIONS"])}</td>
-                  <td className="border px-1 py-1"><ActionButtons sale={sale} {...{onEdit,onDetails,onCopy,onHide}}/></td>
-                </>
-              )}
+      <section className="panel overflow-x-auto">
+        <table className="min-w-full text-[13.5px]">
+          <thead>
+            <tr>
+              {COLS.map((c) => (
+                <th key={c.key} className={`${c.hide || ""} border-b border-line-2 px-3 py-2.5 font-normal text-[11px] uppercase tracking-[0.14em] text-ink-3 bg-paper-2 ${c.num ? "text-right" : "text-left"} whitespace-nowrap`}>
+                  <button type="button" onClick={() => toggleSort(c.key)} className="uppercase tracking-[0.14em] hover:text-ink">
+                    {c.label}{sort.key === c.key ? (sort.dir > 0 ? " ↑" : " ↓") : ""}
+                  </button>
+                </th>
+              ))}
             </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  </div>
-);
+          </thead>
+          <tbody>
+            {loading ? (
+              [0, 1, 2, 3, 4].map((i) => (
+                <tr key={i}><td colSpan={COLS.length} className="px-3 py-2"><div className="h-6 rounded bg-soft animate-pulse" /></td></tr>
+              ))
+            ) : rows.length === 0 ? (
+              <tr><td colSpan={COLS.length} className="px-3 py-10 text-center text-ink-3">Aucune vente {period.all ? "" : "ce mois-ci"}{q || etat ? " avec ces filtres" : ""}.</td></tr>
+            ) : (
+              rows.slice(0, limit).map((s) => {
+                const ttc = ttcOf(s);
+                const pct = ttc ? Math.min(100, (paidOf(s) / ttc) * 100) : 0;
+                const incomplete = !s["ADRESSE DU CLIENT"] || !s["VILLE"];
+                return (
+                  <tr
+                    key={s._id}
+                    onClick={() => router.push(`/file/details/${s._id}`)}
+                    className={`cursor-pointer border-b border-line-2 last:border-b-0 hover:bg-soft transition-colors ${isCancelled(s) ? "opacity-50 line-through decoration-ink-3" : ""}`}
+                  >
+                    <td className="px-3 py-2.5 whitespace-nowrap text-ink-2">{fmtDay(s["DATE DE VENTE"])}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <Link href={`/file/details/${s._id}`} onClick={(e) => e.stopPropagation()} className="font-medium hover:underline underline-offset-4">
+                        {[s["NOM DU CLIENT"], s["prenom"]].filter(Boolean).join(" ") || "—"}
+                      </Link>
+                      {incomplete && <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full align-middle" style={{ background: "var(--warn)" }} title="Adresse ou ville manquante" aria-label="Adresse ou ville manquante" />}
+                    </td>
+                    <td className="hidden lg:table-cell px-3 py-2.5 text-ink-2">{s["VILLE"]}</td>
+                    <td className="hidden md:table-cell px-3 py-2.5 text-ink-2">{s["VENDEUR"]}</td>
+                    <td className="hidden xl:table-cell px-3 py-2.5 text-ink-3 tabular-nums">{s["NUMERO BC"]}</td>
+                    <td className="hidden lg:table-cell px-3 py-2.5 text-ink-2 max-w-[220px] truncate">{s["DESIGNATION"]}</td>
+                    <td className="px-3 py-2.5"><EtatChip etat={s["ETAT"]} /></td>
+                    <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{ttc ? euros(ttc) : "—"}</td>
+                    <td className="hidden md:table-cell px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-2">{htOf(s) ? euros(htOf(s)) : "—"}</td>
+                    <td className="hidden xl:table-cell px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-ink-2">{comOf(s) ? euros(comOf(s)) : "—"}</td>
+                    <td className="hidden md:table-cell px-3 py-2.5">
+                      {ttc ? (
+                        <div className="w-20 ml-auto h-1.5 rounded-full bg-soft overflow-hidden" title={`${euros(paidOf(s))} payés`}>
+                          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--ok)" }} />
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </section>
 
-// ------------------------------------------------------------------
-// Totaux (TTC & HT uniquement)
-// ------------------------------------------------------------------
-const TotalsRow = ({ showAllSales,totalTTC,totalHT }) => (
-  <tr className="bg-gray-200 font-bold">
-    {showAllSales ? (
-      <>
-        <td colSpan={12} className="border px-1 py-1 text-right">Totaux :</td>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalTTC)}</td>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalHT)}</td>
-        <td colSpan={3} className="border px-1 py-1"/>
-      </>
-    ) : (
-      <>
-        <td colSpan={5} className="border px-1 py-1 text-right">Totaux :</td>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalTTC)}</td>
-        <td className="border px-1 py-1"/>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalHT)}</td>
-        <td colSpan={3} className="border px-1 py-1"/>
-      </>
-    )}
-  </tr>
-);
-
-// ------------------------------------------------------------------
-// Boutons d'actions
-// ------------------------------------------------------------------
-const ActionButtons = ({ sale,onEdit,onDetails,onCopy,onHide }) => (
-  <div className="flex justify-center gap-1">
-    <button type="button" onClick={()=>onEdit(sale)} className="px-1 py-1 bg-blue-500 text-white rounded" aria-label="Modifier">
-      <FontAwesomeIcon icon={faEdit}/>
-    </button>
-    <button type="button" onClick={()=>onDetails(sale)} className="px-1 py-1 bg-green-500 text-white rounded" aria-label="Détails">
-      <FontAwesomeIcon icon={faFile}/>
-    </button>
-    <button type="button" onClick={()=>onCopy(sale)} className="px-1 py-1 bg-purple-500 text-white rounded" aria-label="Copier">
-      <FontAwesomeIcon icon={faCopy}/>
-    </button>
-    <button type="button" onClick={()=>onHide(sale)} className="px-1 py-1 bg-red-500 text-white rounded" aria-label="Cacher">
-      <FontAwesomeIcon icon={faTrash}/>
-    </button>
-  </div>
-);
-
-// ------------------------------------------------------------------
-// Modal Paiements (inchangé sauf sécurisations mineures)
-// ------------------------------------------------------------------
-const PaymentModal = ({ sale,payments,setPayments,onClose,onSave }) => {
-  const { width,height } = useWindowSize();
-  const [newPayment,setNewPayment] = useState({ amount:"",date:"",comment:"" });
-  const [ocrLoading,setOcrLoading] = useState(false);
-
-  const totalPaid = useMemo(()=>payments.reduce((s,p)=>s+(parseFloat(p.montant)||0),0),[payments]);
-  const totalAmount = parseFloat(sale["MONTANT TTC"])||parseFloat(sale["MONTANT HT"])||0;
-  const progress = totalAmount>0?totalPaid/totalAmount*100:0;
-
-  const extractAmount = (txt)=>txt.match(/(\d+[\.,]\d{2})/)?.[1].replace(",", ".");
-
-  const handleImageUpload = async (e)=>{
-    const file = e.target.files[0]; if(!file) return;
-    setOcrLoading(true);
-    try{
-      const { default: Tesseract } = await import("tesseract.js");
-      const { data } = await Tesseract.recognize(file,"fra");
-      const amt = extractAmount(data.text);
-      if(amt) setNewPayment(p=>({...p,amount:amt})); else toast.warn("Aucun montant détecté");
-    }catch{ toast.error("Erreur OCR"); } finally{ setOcrLoading(false); }
-  };
-
-  const addPayment = ()=>{
-    const amt = parseFloat(String(newPayment.amount).replace(",", "."));
-    if(isNaN(amt)||!newPayment.date) return toast.error("Champs invalides");
-    setPayments(p=>[...p,{ id:Date.now(),montant:amt,date:newPayment.date,comment:newPayment.comment }]);
-    setNewPayment({ amount:"",date:"",comment:"" });
-  };
-
-  return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 text-[10px]">
-      <div className="bg-white w-11/12 md:w-2/3 lg:w-1/2 p-2 rounded-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-2">
-          <h2 className="text-xs font-bold">Paiements – {sale["NOM DU CLIENT"]}</h2>
-          <button type="button" onClick={onClose} aria-label="Fermer"><FontAwesomeIcon icon={faTimes}/></button>
-        </div>
-
-        <div className="mb-1 text-xs">
-          <p>Total : {formatNumber(totalAmount)}</p>
-          <p>Payé : {formatNumber(totalPaid)}</p>
-          <div className="w-full h-2 bg-gray-200 rounded">
-            <div className="h-2 bg-green-500 rounded" style={{width:`${progress}%`}}/>
-          </div>
-        </div>
-
-        <div className="mb-2">
-          <h3 className="font-semibold">Historique :</h3>
-          {payments.length
-            ? <ul className="list-disc ml-4">{payments.map(p=><li key={p.id}>{formatDate(p.date)} – {formatNumber(p.montant)} {p.comment&&`(${p.comment})`}</li>)}</ul>
-            : <p>Aucun paiement.</p>}
-        </div>
-
-        <div className="space-y-1">
-          <input type="number" step="0.01" value={newPayment.amount} onChange={e=>setNewPayment(p=>({...p,amount:e.target.value}))}
-                 placeholder="Montant" className="p-1 border rounded w-full"/>
-          <input type="date" value={newPayment.date} onChange={e=>setNewPayment(p=>({...p,date:e.target.value}))}
-                 className="p-1 border rounded w-full"/>
-          <textarea value={newPayment.comment} onChange={e=>setNewPayment(p=>({...p,comment:e.target.value}))}
-                    placeholder="Commentaire" className="p-1 border rounded w-full"/>
-          <input type="file" accept="image/*" onChange={handleImageUpload}/>
-          {ocrLoading&&<span>Analyse OCR…</span>}
-          <button type="button" onClick={addPayment} className="px-2 py-1 bg-green-600 text-white rounded">Ajouter</button>
-        </div>
-
-        <button type="button" onClick={onSave} className="mt-2 px-2 py-1 bg-blue-600 text-white rounded">Sauvegarder</button>
-      </div>
-      <Confetti width={width} height={height} recycle={false} numberOfPieces={150}/>
-    </div>
-  );
-};
-
-// ------------------------------------------------------------------
-// Composant principal
-// ------------------------------------------------------------------
-const AllSales = () => {
-  const router = useRouter();
-  const [sales,setSales] = useState([]);
-  const [showAllSales,setShowAllSales] = useState(true);
-  const [selectedMonth,setSelectedMonth] = useState(new Date().getMonth());
-  const [selectedYear,setSelectedYear] = useState(new Date().getFullYear());
-  const [searchTerm,setSearchTerm] = useState("");
-  const [sortField,setSortField] = useState("DATE DE VENTE");
-  const [sortOrder,setSortOrder] = useState("asc");
-  const [currentPage,setCurrentPage] = useState(1);
-  const [loading,setLoading] = useState(true);
-  const [error,setError] = useState(null);
-  const [modalSale,setModalSale] = useState(null);
-  const [hiddenSales,setHiddenSales] = useState(()=>typeof window==="undefined"?[]:JSON.parse(localStorage.getItem("hiddenSales")||"[]"));
-
-  // "version" force un rechargement (après sauvegarde) ; les setState n'ont lieu
-  // qu'après la réponse réseau, jamais de façon synchrone dans l'effet
-  const [version, setVersion] = useState(0);
-  const refetchSales = useCallback(()=>setVersion(v=>v+1),[]);
-
-  useEffect(()=>{
-    const controller = new AbortController();
-    (async ()=>{
-      try{
-        const res = await fetch("/api/ventes", { signal: controller.signal });
-        if(!res.ok) throw new Error(res.statusText);
-        const data = await res.json();
-        setSales(processSalesData(data.data || []));
-      }catch(err){
-        if (err?.name !== "AbortError") setError(err.message);
-      } finally{
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    })();
-    return ()=> controller.abort();
-  },[version]);
-
-  // Filtres
-  const filteredSales = useMemo(()=>sales.filter(s=>{
-    if(hiddenSales.includes(s._id)) return false;
-    const d = new Date(s["DATE DE VENTE"]);
-    if(!showAllSales && (d.getMonth()!==selectedMonth||d.getFullYear()!==selectedYear)) return false;
-    if(searchTerm){
-      const n = normalizeString(searchTerm);
-      const fields=[s["NOM DU CLIENT"],s["TELEPHONE"],s["ADRESSE DU CLIENT"],s["VENDEUR"],s["DESIGNATION"]];
-      if(!fields.some(f=>normalizeString(f||"").includes(n))) return false;
-    }
-    return true;
-  }),[sales,hiddenSales,showAllSales,selectedMonth,selectedYear,searchTerm]);
-
-  const sortedSales = useMemo(()=>[...filteredSales].sort((a,b)=>{
-    let A=a[sortField], B=b[sortField];
-    if(sortField.includes("DATE")){ A=new Date(A||0); B=new Date(B||0); }
-    else if(sortField.includes("MONTANT")){ A=parseFloat(A)||0; B=parseFloat(B)||0; }
-    else{ A=normalizeString(A); B=normalizeString(B);}
-    if(A<B) return sortOrder==="asc"?-1:1;
-    if(A>B) return sortOrder==="asc"?1:-1;
-    return 0;
-  }),[filteredSales,sortField,sortOrder]);
-
-  const paginatedSales = useMemo(()=>{
-    const start=(currentPage-1)*ITEMS_PER_PAGE;
-    return sortedSales.slice(start,start+ITEMS_PER_PAGE);
-  },[sortedSales,currentPage]);
-
-  const totalPages = Math.max(1,Math.ceil(sortedSales.length/ITEMS_PER_PAGE));
-
-  // Totaux (TTC & HT)
-  const [totalTTC,totalHT] = useMemo(()=>{
-    let ttc=0,ht=0;
-    paginatedSales.forEach(s=>{
-      if(normalizeString(s.ETAT)==="annule") return;
-      ttc+=parseFloat(s["MONTANT TTC"])||0;
-      ht +=parseFloat(s["MONTANT HT"]) ||0;
-    });
-    return [ttc,ht];
-  },[paginatedSales]);
-
-  // Handlers
-  const handleHideSale = (sale)=>{
-    if(confirm("Cacher cette vente ?")){
-      const updated=[...hiddenSales,sale._id];
-      setHiddenSales(updated);
-      localStorage.setItem("hiddenSales",JSON.stringify(updated));
-      toast.success("Vente cachée");
-    }
-  };
-
-  const handleCopySale = (sale)=>{
-    const txt = `Date : ${formatDate(sale["DATE DE VENTE"])}\nClient : ${sale["NOM DU CLIENT"]}\nMontant TTC : ${formatNumber(sale["MONTANT TTC"])}`;
-    navigator.clipboard.writeText(txt).then(()=>toast.success("Copié !"));
-  };
-
-  const handleCopyCSV = ()=>{
-    if(!paginatedSales.length) return toast.info("Rien à copier");
-    const fields=["DATE DE VENTE","NOM DU CLIENT","MONTANT TTC","MONTANT HT"];
-    const csv=[fields.join(";"),...paginatedSales.map(s=>fields.map(f=>s[f]||"").join(";"))].join("\n");
-    navigator.clipboard.writeText(csv).then(()=>toast.success("CSV copié"));
-  };
-
-  const handleDownloadCSV = ()=>{
-    if(!paginatedSales.length) return toast.info("Rien à télécharger");
-    const blob=new Blob([paginatedSales.map(s=>Object.values(s).join(";")).join("\n")],{type:"text/csv;charset=utf-8;"});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement("a"); a.href=url; a.download="ventes.csv"; a.click(); URL.revokeObjectURL(url);
-  };
-
-  const handleSaveModalSale = async ()=>{
-    if(!modalSale) return;
-    try{
-      const res = await fetch(`/api/ventes/${modalSale._id}`,{
-        method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(modalSale)
-      });
-      if(!res.ok) throw new Error(await res.text());
-      toast.success("Sauvegardé !");
-      setModalSale(null); refetchSales();
-    }catch(err){ toast.error(err.message);}
-  };
-
-  // ----------------------------------------------------------------
-  // Render
-  // ----------------------------------------------------------------
-  if(loading) return <Loader/>;
-  if(error)  return <p className="text-red-600">Erreur : {error}</p>;
-
-  return (
-    <div className="min-h-screen bg-gray-800 text-[10px] p-2 flex flex-col items-center">
-      <button type="button" onClick={()=>router.back()} className="mb-1 px-2 py-1 bg-gray-700 text-white rounded">Retour</button>
-
-      <FiltersBar
-        showAllSales={showAllSales}
-        toggleShowAll={()=>{ setShowAllSales(v=>!v); setCurrentPage(1); }}
-        searchTerm={searchTerm}
-        onSearchChange={e=>{setSearchTerm(e.target.value); setCurrentPage(1);}}
-        sortField={sortField} setSortField={(v)=>{ setSortField(v); setCurrentPage(1); }}
-        sortOrder={sortOrder} setSortOrder={(v)=>{ setSortOrder(v); setCurrentPage(1); }}
-        copyCSV={handleCopyCSV} downloadCSV={handleDownloadCSV}
-        selectedMonth={selectedMonth} setSelectedMonth={(m)=>{ setSelectedMonth(m); setCurrentPage(1); }}
-        selectedYear={selectedYear} setSelectedYear={(y)=>{ setSelectedYear(y); setCurrentPage(1); }}
-      />
-
-      <SalesTable
-        sales={paginatedSales} showAllSales={showAllSales}
-        onDoubleClick={setModalSale}
-        onEdit={s=>router.push(`/sales/edit/${s._id}`)}
-        onDetails={s=>router.push(`/file/details/${s._id}`)}
-        onCopy={handleCopySale} onHide={handleHideSale}
-      />
-
-      {/* Pagination */}
-      {totalPages>1 && (
-        <div className="flex gap-1 mb-2">
-          <button type="button" disabled={currentPage===1} onClick={()=>setCurrentPage(p=>p-1)}
-                  className="px-2 py-1 bg-gray-600 text-white rounded disabled:opacity-50">←</button>
-          <span className="self-center text-white">{currentPage} / {totalPages}</span>
-          <button type="button" disabled={currentPage===totalPages} onClick={()=>setCurrentPage(p=>p+1)}
-                  className="px-2 py-1 bg-gray-600 text-white rounded disabled:opacity-50">→</button>
+      {!loading && rows.length > limit && (
+        <div className="mt-4 text-center">
+          <button type="button" className="btn" onClick={() => setLimit((l) => l + PAGE)}>
+            Afficher {Math.min(PAGE, rows.length - limit)} de plus ({rows.length - limit} restantes)
+          </button>
         </div>
       )}
-
-      {/* Totaux (table cachée pour alignement) */}
-      <table className="hidden" aria-hidden="true"><tbody>
-        <TotalsRow showAllSales={showAllSales} totalTTC={totalTTC} totalHT={totalHT}/>
-      </tbody></table>
-
-      {modalSale && (
-        <PaymentModal
-          sale={modalSale}
-          payments={modalSale.payments||[]}
-          setPayments={p=>setModalSale(s=>({...s,payments:p}))}
-          onClose={()=>setModalSale(null)}
-          onSave={handleSaveModalSale}
-        />
-      )}
-    </div>
+    </Page>
   );
-};
-
-export default AllSales;
+}

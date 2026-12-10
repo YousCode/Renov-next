@@ -1,227 +1,196 @@
 "use client";
-import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useSelector } from "react-redux";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { Icon } from "@/components/Navbar";
+import { Page, PageHeader, EtatChip } from "@/components/ui";
+import { todayLocal, parseDay, addDays, iso, fetchSales } from "@/lib/planning";
 
-// utils
 const norm = (v) =>
-  (v ?? "")
-    .toString()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toLowerCase();
-
-const safe = (obj, key) => (obj && obj[key] != null ? String(obj[key]) : "");
-
-const ExplorerView = () => {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchFilter, setSearchFilter] = useState("nom"); // nom | phone | adresse | designation | ville
-  const router = useRouter();
-
-  const user = useSelector((state) => state.Auth.user);
-
-  const debounceRef = useRef(null);
-  const abortRef = useRef(null);
-
-  useEffect(
-    () => () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      if (abortRef.current) abortRef.current.abort();
-    },
-    [],
-  );
-
-  const runSearch = async (raw) => {
-    const term = norm(raw);
-    if (!term) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    if (abortRef.current) abortRef.current.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-
-    setIsSearching(true);
-    try {
-      const response = await fetch(`/api/ventes/search?q=${encodeURIComponent(raw)}`, {
-        signal: ctrl.signal,
-      });
-      if (!response.ok) throw new Error(`Failed to fetch: ${response.statusText}`);
-      const data = await response.json();
-
-      if (!data.success) {
-        setSearchResults([]);
-        return;
-      }
-
-      // 1) Filtrage côté client selon le champ choisi
-      const filtered = data.data.filter((item) => {
-        const nom = norm(safe(item, "NOM DU CLIENT"));
-        const phone = safe(item, "TELEPHONE"); // on ne normalise pas pour garder les chiffres
-        const adresse = norm(safe(item, "ADRESSE DU CLIENT"));
-        const designation = norm(safe(item, "DESIGNATION"));
-        const ville = norm(safe(item, "VILLE"));
-        const cp = norm(safe(item, "CP"));
-
-        switch (searchFilter) {
-          case "nom":
-            return nom.startsWith(term);
-          case "phone":
-            return phone.includes(raw); // garder la saisie brute pour les chiffres/espace
-          case "adresse":
-            return adresse.includes(term);
-          case "designation":
-            return designation.includes(term);
-          case "ville":
-            // on cherche sur ville OU code postal
-            return ville.includes(term) || cp.includes(term);
-          default:
-            return false;
-        }
-      });
-
-      // 2) Regrouper les résultats par client (déduplication)
-      const map = new Map();
-      for (const sale of filtered) {
-        const name = safe(sale, "NOM DU CLIENT");
-        const phone = safe(sale, "TELEPHONE");
-        const address = safe(sale, "ADRESSE DU CLIENT");
-        const designation = safe(sale, "DESIGNATION");
-        const city = safe(sale, "VILLE");
-        const cp = safe(sale, "CP");
-        const key = `${name}|${phone}|${address}|${city}|${cp}`;
-
-        if (!map.has(key)) {
-          map.set(key, {
-            name,
-            phone,
-            address,
-            designation,
-            city,
-            cp,
-            sales: [sale],
-          });
-        } else {
-          map.get(key).sales.push(sale);
-        }
-      }
-
-      const uniqueResults = Array.from(map.values());
-
-      // 3) Filtre final sur l’aperçu (utile si l’API renvoie large)
-      const finalResults = uniqueResults.filter((result) => {
-        switch (searchFilter) {
-          case "nom":
-            return norm(result.name).startsWith(term);
-          case "phone":
-            return result.phone.includes(raw);
-          case "adresse":
-            return norm(result.address).includes(term);
-          case "designation":
-            return norm(result.designation).includes(term);
-          case "ville":
-            return norm(result.city).includes(term) || norm(result.cp).includes(term);
-          default:
-            return false;
-        }
-      });
-
-      setSearchResults(finalResults);
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        console.error("Search error:", error);
-        setSearchResults([]);
-      }
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  const handleInputChange = (e) => {
-    const raw = e.target.value;
-    setSearchTerm(raw);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!raw.trim()) {
-      if (abortRef.current) abortRef.current.abort();
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-    setIsSearching(true);
-    debounceRef.current = setTimeout(() => runSearch(raw), 250);
-  };
-
-  const handleSelectSale = (sales) => {
-    const query = new URLSearchParams({ sales: JSON.stringify(sales) }).toString();
-    router.push(`/search-client?${query}`);
-  };
-
-  const handleViewAllSales = () => {
-    router.push("/all-sales");
-  };
-
-  return (
-    <>
-      <section className="lg:h-[calc(100vh-82px)] h-[calc(100vh-68px)] absolute lg:top-20 top-[68px] left-0 w-full z-20 flex items-center justify-center">
-        <div className="sm:max-w-xl mx-5 lg:mx-auto w-full space-y-5">
-          <div className="relative flex items-center space-x-2">
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={handleInputChange}
-              className="w-full p-3 pl-10 border text-black border-gray-300 rounded-lg search-input"
-              placeholder={`Rechercher par ${searchFilter}`}
-            />
-            <select
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="p-3 border text-black border-gray-300 rounded-lg"
-            >
-              <option value="nom">Nom</option>
-              <option value="phone">Téléphone</option>
-              <option value="adresse">Adresse</option>
-              <option value="designation">Désignation</option>
-              <option value="ville">Ville / CP</option>
-            </select>
-            {isSearching && <div>Recherche en cours...</div>}
-          </div>
-
-          <button
-            onClick={handleViewAllSales}
-            className="w-full bg-green-500 text-white p-3 rounded-lg mt-4"
-          >
-            Toutes les ventes
-          </button>
-
-          {searchResults.length > 0 && (
-            <ul className="bg-white shadow-lg mt-4 max-h-60 text-black overflow-auto z-10 w-full border border-gray-300 rounded-lg">
-              {searchResults.map((result, index) => (
-                <li
-                  key={index}
-                  className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-200"
-                  onClick={() => handleSelectSale(result.sales)}
-                >
-                  {result.name} — {result.phone} — {result.address}
-                  {result.city ? ` — ${result.city}${result.cp ? ` (${result.cp})` : ""}` : ""}
-                  {result.designation ? ` — ${result.designation}` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <div className="lg:h-[calc(100vh-82px)] h-[calc(100vh-68px)] absolute lg:top-20 top-[68px] left-0 w-full">
-        <div className="w-full h-[100%] bg-explore-gradient absolute bottom-0" />
-        <img alt="bg" src="/explore-bg.jpg" className="w-full h-full object-cover" />
-      </div>
-    </>
-  );
+  (v ?? "").toString().normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+const digits = (v) => String(v ?? "").replace(/\D/g, "");
+const fmtTel = (v) => digits(v).replace(/(\d{2})(?=\d)/g, "$1 ");
+const fmtDate = (v) => {
+  const d = new Date(v);
+  return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 };
 
-export default ExplorerView;
+/** Regroupe des ventes par client (même nom + même téléphone) */
+function groupClients(sales) {
+  const map = new Map();
+  for (const s of sales) {
+    const name = String(s["NOM DU CLIENT"] || "").trim();
+    if (!name) continue;
+    const key = `${norm(name)}|${digits(s["TELEPHONE"])}`;
+    const c = map.get(key) || {
+      key, name, prenom: s["prenom"] || "", tel: s["TELEPHONE"] || "",
+      ville: s["VILLE"] || "", cp: s["CP"] || "", adresse: s["ADRESSE DU CLIENT"] || "",
+      sales: [],
+    };
+    c.sales.push(s);
+    map.set(key, c);
+  }
+  return [...map.values()].map((c) => {
+    c.sales.sort((a, b) => new Date(b["DATE DE VENTE"]) - new Date(a["DATE DE VENTE"]));
+    c.last = c.sales[0];
+    return c;
+  });
+}
+
+const clientHref = (c) => {
+  const p = new URLSearchParams({ nom: c.name });
+  if (digits(c.tel)) p.set("tel", digits(c.tel));
+  return `/search-client?${p}`;
+};
+
+function ClientRow({ c }) {
+  const nom = [c.name, c.prenom].filter(Boolean).join(" ");
+  return (
+    <li>
+      <Link href={clientHref(c)} className="flex items-center gap-4 px-4 py-3.5 hover:bg-soft transition-colors">
+        <span className="w-10 h-11 shrink-0 rounded-t-[20px] rounded-b-md border border-line grid place-items-center font-display text-lg text-accent">
+          {nom.charAt(0).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium truncate">{nom}</span>
+          <span className="block text-[12.5px] text-ink-3 truncate">
+            {[fmtTel(c.tel), [c.cp, c.ville].filter(Boolean).join(" "), c.last?.["DESIGNATION"]].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+        <span className="hidden sm:flex flex-col items-end gap-1 shrink-0">
+          <EtatChip etat={c.last?.["ETAT"]} />
+          <span className="text-[11.5px] text-ink-3">
+            {c.sales.length > 1 ? `${c.sales.length} ventes · ` : ""}{fmtDate(c.last?.["DATE DE VENTE"])}
+          </span>
+        </span>
+        <span className="text-ink-3">→</span>
+      </Link>
+    </li>
+  );
+}
+
+export default function ExplorerView() {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState({ q: "", sales: [], loading: false });
+  const [recent, setRecent] = useState({ loaded: false, sales: [] });
+  const [now] = useState(() => Date.now());
+  const debounceRef = useRef(null);
+  const abortRef = useRef(null);
+  const inputRef = useRef(null);
+
+  // Clients récents : rendez-vous des 15 derniers jours et des 15 prochains
+  useEffect(() => {
+    const today = parseDay(todayLocal());
+    fetchSales(iso(addDays(today, -15)), iso(addDays(today, 16)))
+      .then((sales) => setRecent({ loaded: true, sales }))
+      .catch(() => setRecent({ loaded: true, sales: [] }));
+    return () => {
+      clearTimeout(debounceRef.current);
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  // « / » place le curseur dans la recherche
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "/" && document.activeElement?.tagName !== "INPUT") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const search = async (raw) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    try {
+      const r = await fetch(`/api/ventes/search?q=${encodeURIComponent(raw)}`, { signal: ctrl.signal });
+      const d = r.ok ? await r.json() : { data: [] };
+      setResults({ q: raw, sales: d.data || [], loading: false });
+    } catch (e) {
+      if (e.name !== "AbortError") setResults({ q: raw, sales: [], loading: false });
+    }
+  };
+
+  const onChange = (e) => {
+    const raw = e.target.value;
+    setQ(raw);
+    clearTimeout(debounceRef.current);
+    if (!raw.trim()) {
+      abortRef.current?.abort();
+      setResults({ q: "", sales: [], loading: false });
+      return;
+    }
+    setResults((r) => ({ ...r, loading: true }));
+    debounceRef.current = setTimeout(() => search(raw.trim()), 250);
+  };
+
+  const searching = Boolean(q.trim());
+  const clients = useMemo(() => groupClients(searching ? results.sales : recent.sales), [searching, results.sales, recent.sales]);
+  // Récents : du plus proche d'aujourd'hui au plus lointain
+  const shown = useMemo(() => {
+    if (searching) return clients;
+    return [...clients].sort(
+      (a, b) => Math.abs(new Date(a.last["DATE DE VENTE"]) - now) - Math.abs(new Date(b.last["DATE DE VENTE"]) - now)
+    );
+  }, [clients, searching, now]);
+
+  const loading = searching ? results.loading : !recent.loaded;
+
+  return (
+    <Page>
+      <PageHeader eyebrow="Clients" title={<>Vos <em>clients</em>.</>} sub="Nom, téléphone, ville, numéro de BC, travaux ou vendeur.">
+        <Link href="/all-sales" className="btn">Toutes les ventes</Link>
+      </PageHeader>
+
+      <div className="relative mb-5">
+        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-3 pointer-events-none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="w-5 h-5" aria-hidden="true">
+            <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5" />
+          </svg>
+        </span>
+        <input
+          ref={inputRef}
+          type="search"
+          value={q}
+          onChange={onChange}
+          autoFocus
+          placeholder="Chercher un client…"
+          className="field !min-h-[54px] !pl-12 !text-[16px] !rounded-xl"
+          aria-label="Chercher un client"
+        />
+      </div>
+
+      <section className="panel overflow-hidden">
+        <div className="flex items-baseline justify-between px-4 pt-4 pb-2">
+          <h2 className="font-display text-[20px]">{searching ? "Résultats" : "Clients récents"}</h2>
+          <span className="text-[12px] text-ink-3">
+            {loading ? "Recherche…" : `${shown.length} client${shown.length > 1 ? "s" : ""}`}
+          </span>
+        </div>
+        {loading && shown.length === 0 ? (
+          <div className="px-4 pb-4 space-y-2">
+            {[0, 1, 2].map((i) => <div key={i} className="h-14 rounded-lg bg-soft animate-pulse" />)}
+          </div>
+        ) : shown.length === 0 ? (
+          <p className="px-4 pb-8 pt-4 text-center text-ink-3">
+            {searching ? "Aucun client ne correspond." : "Aucun rendez-vous ces 15 derniers jours."}
+          </p>
+        ) : (
+          <ul className="divide-y divide-line-2 border-t border-line-2">
+            {shown.map((c) => <ClientRow key={c.key} c={c} />)}
+          </ul>
+        )}
+      </section>
+
+      {!searching && (
+        <p className="mt-4 text-[12.5px] text-ink-3 flex items-center gap-2">
+          <Icon name="planning" className="w-4 h-4" />
+          Clients des rendez-vous des 15 derniers et 15 prochains jours.
+        </p>
+      )}
+    </Page>
+  );
+}
