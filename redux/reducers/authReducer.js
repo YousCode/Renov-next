@@ -14,7 +14,9 @@ export const setUser = (user) => ({
     email: user.email,
     name: user.name,
     language: user.language,
-    role: user.role // Ajoutez le rôle ici
+    role: user.role,
+    mfa_enabled: user.mfa_enabled,
+    last_login_at: user.last_login_at,
   },
 });
 

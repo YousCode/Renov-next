@@ -7,6 +7,7 @@
 | Sessions de 30 jours, revérifiées en base à chaque requête (compte désactivé, rôle ou mot de passe changé → déconnexion immédiate) | `lib/auth.js` |
 | Code administrateur (4 à 6 chiffres, choisi à la première connexion) demandé après le mot de passe ; haché bcrypt, codes trop simples refusés | `lib/mfa.js`, `pages/api/auth/mfa.js` |
 | Blocage progressif : 5 erreurs, puis 30 s d'attente qui double à chaque erreur (max 1 h), aussi pour les codes admin | `lib/auth.js` |
+| Changer son propre mot de passe exige le mot de passe actuel (erreurs comptées dans le blocage) ; « Déconnecter mes autres appareils » dans Mon compte | `pages/api/auth/[id].js` |
 | Rôles : Administrateur, Commercial, Lecture seule (lecture seule = aucune écriture côté API) | `models/user.js`, `requireAuth` |
 | Liste blanche des champs d'une vente, montants et dates convertis côté serveur | `lib/venteFields.js` |
 | Corbeille : une suppression est récupérable ; suppression définitive réservée aux admins | `pages/api/ventes/corbeille.js` |

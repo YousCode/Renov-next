@@ -1,12 +1,13 @@
 import mongoose from 'mongoose';
 import User, { ROLES } from '../../../models/user';
 import { capture } from '../../../sentry.js';
-import { requireAuth, signSession, buildAuthCookie } from '../../../lib/auth';
+import { requireAuth, signSession, buildAuthCookie, registerFailure, isLocked } from '../../../lib/auth';
 import { validatePassword } from '../../../utils/validatePassword';
 import { logAction } from '../../../lib/journal';
 
 // Ce qu'un utilisateur peut modifier sur son propre compte
-const SELF_EDITABLE = ['name', 'language', 'password'];
+// (changer son propre mot de passe exige l'actuel : current_password)
+const SELF_EDITABLE = ['name', 'language', 'password', 'logout_all'];
 // En plus pour un admin : rôle, activation du compte, remise à zéro 2FA, déconnexion forcée
 const ADMIN_EDITABLE = [...SELF_EDITABLE, 'role', 'status', 'mfa_reset', 'logout_all'];
 
@@ -59,8 +60,19 @@ async function handler(req, res) {
       return res.status(400).send({ ok: false, code: 'PASSWORD_NOT_VALIDATED' });
     }
 
-    const user = await User.findById(id);
+    const user = await User.findById(id).select(isSelf && updates.password ? '+password' : '');
     if (!user) return res.status(404).send({ ok: false, code: 'USER_NOT_FOUND' });
+
+    // Sur son propre compte, un nouveau mot de passe n'est accepté qu'avec l'actuel
+    // (une session laissée ouverte ne suffit pas à prendre le compte)
+    if (isSelf && updates.password) {
+      if (isLocked(user)) return res.status(429).send({ ok: false, code: 'ACCOUNT_LOCKED' });
+      const current = typeof body.current_password === 'string' ? body.current_password : '';
+      if (!current || !(await user.comparePassword(current))) {
+        await registerFailure(user._id);
+        return res.status(400).send({ ok: false, code: 'CURRENT_PASSWORD_INVALID' });
+      }
+    }
 
     const before = { role: user.role, status: user.status, name: user.name };
     // Changement de mot de passe, de rôle, désactivation, 2FA réinitialisée :

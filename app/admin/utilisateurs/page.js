@@ -5,11 +5,12 @@ import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
 import Navbar from "@/components/Navbar";
+import { Page, PageHeader } from "@/components/ui";
 import API from "@/services/api";
 import { validatePassword } from "@/utils/validatePassword";
 
 const PASSWORD_RULE = "8 caractères minimum, avec une majuscule, une minuscule et un chiffre";
-const inputClass = "bg-white border border-gray-300 rounded px-3 h-10 text-sm text-black w-full";
+const inputClass = "field";
 const ROLE_LABELS = { admin: "Administrateur", normal: "Commercial", lecture: "Lecture seule" };
 
 const fmtDate = (value, withTime = false) => {
@@ -27,7 +28,7 @@ const errMsg = (err) => err?.data?.code || err?.data?.message || err?.message ||
 const confirm = (title, text, confirmButtonText = "Confirmer", danger = false) =>
   Swal.fire({
     title, text, icon: "warning", showCancelButton: true, confirmButtonText,
-    cancelButtonText: "Annuler", confirmButtonColor: danger ? "#d33" : "#2da58d",
+    cancelButtonText: "Annuler", confirmButtonColor: danger ? "#b3261e" : "#3f7a3a",
   }).then((r) => r.isConfirmed);
 
 // ─── Utilisateurs ──────────────────────────────────────────────────────
@@ -90,50 +91,56 @@ function UserRow({ user, me, onUpdated }) {
     }
   };
 
+  const [open, setOpen] = useState(false);
+  const initials = (user.name || user.email).trim().charAt(0).toUpperCase();
+
   return (
-    <tr className={`border-b border-gray-200 hover:bg-gray-50 align-top ${disabled ? "opacity-60" : ""}`}>
-      <td className="px-3 py-2">
-        <div className="font-semibold">{user.name || "—"}{isMe && <span className="ml-1 text-xs text-gray-500">(vous)</span>}</div>
-        <div className="text-gray-600 text-xs">{user.email}</div>
-        {disabled && <span className="inline-block mt-1 text-[11px] font-semibold text-red-700 bg-red-100 rounded px-1.5">désactivé</span>}
-      </td>
-      <td className="px-3 py-2">
-        <select value={user.role} onChange={changeRole} disabled={busy || isMe} className={inputClass}>
+    <li className={`px-4 py-3.5 ${disabled ? "opacity-60" : ""}`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <span className="w-10 h-11 shrink-0 rounded-t-[20px] rounded-b-md border border-line grid place-items-center font-display text-lg text-accent">{initials}</span>
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="font-medium truncate">
+            {user.name || "—"}{isMe && <span className="ml-1.5 text-[12px] text-ink-3">(vous)</span>}
+            {disabled && <span className="ml-2 chip" style={{ color: "var(--bad)" }}>désactivé</span>}
+          </div>
+          <div className="text-[12.5px] text-ink-3 truncate">
+            {user.email} · dernière connexion {fmtDate(user.last_login_at, true)}
+          </div>
+        </div>
+        {user.role === "admin" && (
+          <span className="text-[12px]" style={{ color: user.mfa_enabled ? "var(--ok)" : "var(--warn)" }}>
+            {user.mfa_enabled ? "Code admin créé" : "Code à créer"}
+          </span>
+        )}
+        <select value={user.role} onChange={changeRole} disabled={busy || isMe} className="field !w-auto !min-h-[38px] !py-1.5 cursor-pointer" aria-label={`Rôle de ${who}`}>
           {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-      </td>
-      <td className="px-3 py-2 text-xs">
-        {user.role === "admin"
-          ? (user.mfa_enabled
-              ? <span className="text-green-700 font-semibold">Code admin créé</span>
-              : <span className="text-amber-700 font-semibold">Code à créer</span>)
-          : <span className="text-gray-500">—</span>}
-      </td>
-      <td className="px-3 py-2 text-gray-500 whitespace-nowrap text-xs">{fmtDate(user.last_login_at, true)}</td>
-      <td className="px-3 py-2">
-        <form onSubmit={resetPassword} className="flex gap-2">
-          <input type="text" value={password} onChange={(e) => setPassword(e.target.value)}
-            placeholder="Nouveau mot de passe" className={inputClass} autoComplete="off" />
-          <button type="submit" disabled={busy || !password}
-            className="px-3 h-10 rounded bg-[#4119B5] text-white text-sm font-semibold whitespace-nowrap disabled:opacity-50">
-            Définir
-          </button>
-        </form>
-      </td>
-      <td className="px-3 py-2">
-        <div className="flex flex-col gap-1 text-xs">
-          <button onClick={logoutAll} disabled={busy} className="text-left text-blue-700 hover:underline">Déconnecter partout</button>
-          {user.role === "admin" && user.mfa_enabled && (
-            <button onClick={resetMfa} disabled={busy} className="text-left text-amber-700 hover:underline">Réinitialiser le code admin</button>
-          )}
-          {!isMe && (
-            <button onClick={toggleStatus} disabled={busy} className={`text-left hover:underline ${disabled ? "text-green-700" : "text-red-700"}`}>
-              {disabled ? "Réactiver le compte" : "Désactiver le compte"}
-            </button>
-          )}
+        <button type="button" onClick={() => setOpen((o) => !o)} className="btn !h-[38px]" aria-expanded={open}>
+          {open ? "Fermer" : "Gérer"}
+        </button>
+      </div>
+
+      {open && (
+        <div className="mt-3 ml-0 sm:ml-14 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] items-start rounded-xl bg-soft p-3">
+          <form onSubmit={resetPassword} className="flex gap-2 min-w-0">
+            <input type="text" value={password} onChange={(e) => setPassword(e.target.value)}
+              placeholder="Nouveau mot de passe" className="field !min-h-[38px] !py-1.5 min-w-0" autoComplete="off" aria-label={`Nouveau mot de passe pour ${who}`} />
+            <button type="submit" disabled={busy || !password} className="btn btn-primary !h-[38px] whitespace-nowrap disabled:opacity-50">Définir</button>
+          </form>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] sm:justify-end sm:pt-2">
+            <button type="button" onClick={logoutAll} disabled={busy} className="text-ink-2 hover:text-ink underline underline-offset-4 decoration-line">Déconnecter partout</button>
+            {user.role === "admin" && user.mfa_enabled && (
+              <button type="button" onClick={resetMfa} disabled={busy} className="underline underline-offset-4 decoration-line" style={{ color: "var(--warn)" }}>Réinitialiser le code admin</button>
+            )}
+            {!isMe && (
+              <button type="button" onClick={toggleStatus} disabled={busy} className="underline underline-offset-4 decoration-line" style={{ color: disabled ? "var(--ok)" : "var(--bad)" }}>
+                {disabled ? "Réactiver le compte" : "Désactiver le compte"}
+              </button>
+            )}
+          </div>
         </div>
-      </td>
-    </tr>
+      )}
+    </li>
   );
 }
 
@@ -161,17 +168,18 @@ function CreateUserForm({ onCreated }) {
   };
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-5 gap-2 bg-white rounded-lg p-4 shadow mb-6">
+    <form onSubmit={submit} className="panel p-5 mb-4 grid grid-cols-1 md:grid-cols-[1fr_1.2fr_1fr_auto_auto] gap-2.5">
+      <h2 className="md:col-span-5 font-display text-[20px] mb-1">Nouveau compte</h2>
       <input name="name" value={values.name} onChange={onChange} placeholder="Nom" className={inputClass} required />
       <input name="email" type="email" value={values.email} onChange={onChange} placeholder="Email" className={inputClass} required />
       <input name="password" type="text" value={values.password} onChange={onChange} placeholder="Mot de passe" className={inputClass} autoComplete="off" required />
       <select name="role" value={values.role} onChange={onChange} className={inputClass}>
         {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
-      <button type="submit" disabled={busy} className="h-10 rounded bg-green-600 text-white font-semibold disabled:opacity-50">
+      <button type="submit" disabled={busy} className="btn btn-primary disabled:opacity-50">
         Créer le compte
       </button>
-      <p className="md:col-span-5 text-xs text-gray-500">
+      <p className="md:col-span-5 text-[12.5px] text-ink-3">
         Mot de passe : {PASSWORD_RULE}. Les administrateurs choisiront en plus un code de 4 à 6 chiffres à leur première connexion.
       </p>
     </form>
@@ -195,31 +203,23 @@ function UsersTab({ me }) {
     return exists ? list.map((x) => (x._id === u._id ? { ...x, ...u } : x)) : [...list, u];
   });
 
-  if (error) return <p className="text-red-600">Impossible de charger les utilisateurs : {error}</p>;
-  if (!users) return <p className="text-gray-600">Chargement des utilisateurs…</p>;
+  if (error) return <p className="text-bad">Impossible de charger les utilisateurs : {error}</p>;
+  if (!users) return <Loading />;
 
   return (
     <>
       <CreateUserForm onCreated={upsert} />
-      <div className="overflow-x-auto bg-white rounded-lg shadow">
-        <table className="w-full text-sm text-left text-gray-900">
-          <thead className="bg-gray-100 text-gray-600 uppercase text-xs">
-            <tr>
-              <th className="px-3 py-2">Utilisateur</th>
-              <th className="px-3 py-2">Rôle</th>
-              <th className="px-3 py-2">Sécurité</th>
-              <th className="px-3 py-2">Dernière connexion</th>
-              <th className="px-3 py-2">Réinitialiser le mot de passe</th>
-              <th className="px-3 py-2">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((u) => <UserRow key={u._id} user={u} me={me} onUpdated={upsert} />)}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-3 text-xs text-gray-500">
-        Commercial : consulte et modifie le planning et les ventes. Lecture seule : consulte sans rien pouvoir modifier.
+      <section className="panel overflow-hidden">
+        <div className="flex items-baseline justify-between px-4 pt-4 pb-2">
+          <h2 className="font-display text-[20px]">Comptes</h2>
+          <span className="text-[12px] text-ink-3">{users.length} compte{users.length > 1 ? "s" : ""}</span>
+        </div>
+        <ul className="divide-y divide-line-2 border-t border-line-2">
+          {users.map((u) => <UserRow key={u._id} user={u} me={me} onUpdated={upsert} />)}
+        </ul>
+      </section>
+      <p className="mt-3 text-[12.5px] text-ink-3">
+        Administrateur : tout, plus les comptes, la corbeille et le journal. Commercial : consulte et modifie le planning et les ventes. Lecture seule : consulte sans rien pouvoir modifier.
       </p>
     </>
   );
@@ -251,40 +251,28 @@ function TrashTab() {
     }
   };
 
-  if (error) return <p className="text-red-600">{error}</p>;
-  if (!items) return <p className="text-gray-600">Chargement…</p>;
-  if (!items.length) return <p className="text-gray-600 bg-white rounded-lg shadow p-4">La corbeille est vide.</p>;
+  if (error) return <p className="text-bad">{error}</p>;
+  if (!items) return <Loading />;
+  if (!items.length) return <Empty>La corbeille est vide.</Empty>;
 
   return (
-    <div className="overflow-x-auto bg-white rounded-lg shadow">
-      <table className="w-full text-sm text-left text-gray-900">
-        <thead className="bg-gray-100 text-gray-600 uppercase text-xs">
-          <tr>
-            <th className="px-3 py-2">Client</th>
-            <th className="px-3 py-2">BC</th>
-            <th className="px-3 py-2">Date de vente</th>
-            <th className="px-3 py-2">Supprimée le</th>
-            <th className="px-3 py-2">Par</th>
-            <th className="px-3 py-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((v) => (
-            <tr key={v._id} className="border-b border-gray-200">
-              <td className="px-3 py-2 font-semibold">{v["NOM DU CLIENT"]}</td>
-              <td className="px-3 py-2">{v["NUMERO BC"]}</td>
-              <td className="px-3 py-2">{fmtDate(v["DATE DE VENTE"])}</td>
-              <td className="px-3 py-2">{fmtDate(v.deletedAt, true)}</td>
-              <td className="px-3 py-2">{v.deletedBy?.name || v.deletedBy?.email || "—"}</td>
-              <td className="px-3 py-2 whitespace-nowrap text-right">
-                <button onClick={() => act(v, "restore")} className="px-3 py-1 rounded bg-green-600 text-white text-xs font-semibold mr-2">Restaurer</button>
-                <button onClick={() => act(v, "purge")} className="px-3 py-1 rounded bg-red-600 text-white text-xs font-semibold">Supprimer définitivement</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="panel overflow-hidden">
+      <p className="px-4 pt-4 pb-3 text-[13px] text-ink-3">Les ventes supprimées restent ici jusqu&apos;à leur suppression définitive.</p>
+      <ul className="divide-y divide-line-2 border-t border-line-2">
+        {items.map((v) => (
+          <li key={v._id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <div className="min-w-0 flex-1 basis-56">
+              <div className="font-medium truncate">{[v["NOM DU CLIENT"], v["prenom"]].filter(Boolean).join(" ")} <span className="text-ink-3 text-[12.5px]">· BC {v["NUMERO BC"]}</span></div>
+              <div className="text-[12.5px] text-ink-3">
+                RDV du {fmtDate(v["DATE DE VENTE"])} · supprimée le {fmtDate(v.deletedAt, true)} par {v.deletedBy?.name || v.deletedBy?.email || "—"}
+              </div>
+            </div>
+            <button type="button" onClick={() => act(v, "restore")} className="btn btn-primary !h-[38px]">Restaurer</button>
+            <button type="button" onClick={() => act(v, "purge")} className="text-[13px] underline underline-offset-4 decoration-line" style={{ color: "var(--bad)" }}>Supprimer définitivement</button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -309,25 +297,27 @@ function JournalTab() {
     return () => { cancelled = true; };
   }, [load]);
 
-  if (error) return <p className="text-red-600">{error}</p>;
-  if (!items) return <p className="text-gray-600">Chargement…</p>;
-  if (!items.length) return <p className="text-gray-600 bg-white rounded-lg shadow p-4">Aucune action enregistrée pour l&apos;instant.</p>;
+  if (error) return <p className="text-bad">{error}</p>;
+  if (!items) return <Loading />;
+  if (!items.length) return <Empty>Aucune action enregistrée pour l&apos;instant.</Empty>;
 
   return (
-    <ul className="bg-white rounded-lg shadow divide-y divide-gray-100 text-sm text-gray-900">
+    <ul className="panel divide-y divide-line-2 text-[13.5px] overflow-hidden">
       {items.map((e) => (
         <li key={e._id} className="px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-gray-500 text-xs whitespace-nowrap">{fmtDate(e.at, true)}</span>
-            <span className="font-semibold">{e.userName || "?"}</span>
+            <span className="text-ink-3 text-[12px] whitespace-nowrap tabular-nums">{fmtDate(e.at, true)}</span>
+            <span className="font-medium">{e.userName || "?"}</span>
             <span>{ACTIONS[e.action] || e.action}</span>
-            <span className="text-gray-500">{e.type === "utilisateur" ? "du compte" : "de la vente"}</span>
-            <span className="font-medium">{e.label}</span>
+            <span className="text-ink-3">{e.type === "utilisateur" ? "du compte" : e.type === "connexion" ? "" : "de la vente"}</span>
+            {e.type === "vente" && e.target && e.action !== "purge"
+              ? <a href={`/file/details/${e.target}`} className="font-medium underline underline-offset-4 decoration-line hover:decoration-ink">{e.label}</a>
+              : <span className="font-medium">{e.label}</span>}
           </div>
           {e.changes?.length > 0 && (
-            <ul className="mt-1 ml-4 text-xs text-gray-600 space-y-0.5">
+            <ul className="mt-1.5 ml-4 text-[12.5px] text-ink-2 space-y-0.5 border-l border-line-2 pl-3">
               {e.changes.slice(0, 12).map((c, i) => (
-                <li key={i}><span className="font-semibold">{c.field}</span> : {showVal(c.before)} → {showVal(c.after)}</li>
+                <li key={i}><span className="text-ink-3">{c.field}</span> : {showVal(c.before)} → {showVal(c.after)}</li>
               ))}
               {e.changes.length > 12 && <li>… et {e.changes.length - 12} autre(s)</li>}
             </ul>
@@ -339,25 +329,24 @@ function JournalTab() {
 }
 
 // ─── Page ──────────────────────────────────────────────────────────────
-const TABS = { users: "Utilisateurs", trash: "Corbeille", journal: "Journal des actions" };
+const TABS = { users: "Comptes", trash: "Corbeille", journal: "Journal" };
+
+function Loading() {
+  return <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-2xl bg-soft animate-pulse" />)}</div>;
+}
+function Empty({ children }) {
+  return <p className="panel px-5 py-10 text-center text-ink-3">{children}</p>;
+}
 
 export default function AdminUsersPage() {
   const me = useSelector((state) => state.Auth.user);
   const [tab, setTab] = useState("users");
 
   let body;
-  if (!me) body = <p className="text-gray-600">Chargement…</p>;
-  else if (me.role !== "admin") body = <p className="text-red-600 font-semibold">Accès réservé aux administrateurs.</p>;
+  if (!me) body = <Loading />;
+  else if (me.role !== "admin") body = <Empty>Accès réservé aux administrateurs.</Empty>;
   else body = (
     <>
-      <div className="flex gap-2 mb-4">
-        {Object.entries(TABS).map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === k ? "bg-[#2da58d] text-white" : "bg-white text-gray-700 shadow"}`}>
-            {l}
-          </button>
-        ))}
-      </div>
       {tab === "users" && <UsersTab me={me} />}
       {tab === "trash" && <TrashTab />}
       {tab === "journal" && <JournalTab />}
@@ -365,12 +354,23 @@ export default function AdminUsersPage() {
   );
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <>
       <Navbar />
-      <div className="p-6 max-w-6xl w-full mx-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-4">Administration</h2>
+      <Page className="max-w-[1100px]">
+        <PageHeader eyebrow="Administration" title={<>Équipe &amp; <em>sécurité</em>.</>} sub="Comptes, corbeille et journal de toutes les modifications.">
+          {me?.role === "admin" && (
+            <div className="flex rounded-xl border border-line overflow-hidden" role="tablist">
+              {Object.entries(TABS).map(([k, l]) => (
+                <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                  className={`px-4 h-10 text-[13.5px] ${tab === k ? "bg-ink text-paper" : "hover:bg-soft"}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          )}
+        </PageHeader>
         {body}
-      </div>
-    </div>
+      </Page>
+    </>
   );
 }
