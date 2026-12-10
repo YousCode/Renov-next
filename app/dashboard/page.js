@@ -11,16 +11,15 @@ const Dashboard = () => {
 
   const router = useRouter();
 
-  const today = new Date().toISOString().split('T')[0];
 
   const sections = [
     {
       title: "Planning",
-      subtitle: "Les rendez-vous du jour, ajout et mise à jour en direct",
+      subtitle: "Les rendez-vous de la semaine, jour par jour",
       icon: faCalendarAlt,
       accent: "text-yellow-400",
       badge: "bg-yellow-100",
-      onClick: () => router.push(`/dates/${today}`),
+      onClick: () => router.push("/planning"),
     },
     {
       title: "Recherche de Clients",

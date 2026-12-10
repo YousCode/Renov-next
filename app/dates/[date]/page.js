@@ -833,10 +833,10 @@ export default function DateDetails() {
         {/* Bouton retour + navigation de jour + titre */}
         <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
           <button
-            onClick={() => router.back()}
+            onClick={() => router.push(`/planning?semaine=${date}`)}
             className="px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white rounded-lg transition-colors"
           >
-            Retour
+            ‹ Semaine
           </button>
 
           <h2 className="text-2xl text-black font-bold flex items-center gap-2">
@@ -957,7 +957,7 @@ export default function DateDetails() {
                     icon: "success",
                     confirmButtonText: "OK",
                   }).then(() => {
-                    router.push("/dashboard");
+                    router.push(`/planning?semaine=${date}`);
                   });
                   // Jouer un son
                   new Audio("/bell-sound.mp3").play();

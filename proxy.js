@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 // Pages réservées aux comptes connectés
 const PROTECTED = [
-  "/dashboard", "/dates", "/explorer", "/search-client", "/all-sales", "/sales",
+  "/dashboard", "/planning", "/dates", "/explorer", "/search-client", "/all-sales", "/sales",
   "/file", "/statistics", "/map", "/account", "/admin",
 ];
 

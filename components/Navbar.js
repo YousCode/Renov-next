@@ -19,6 +19,7 @@ export const Navbar = () => {
 
   const navMenu = [
     { name: "Accueil", path: "/dashboard" },
+    { name: "Planning", path: "/planning" },
     { name: "Chercher Clients", path: "/explorer" },
     { name: "Statistiques", path: "/statistics" },
     { name: "Carte", path: "/map", isNew: true },
