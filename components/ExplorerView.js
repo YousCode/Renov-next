@@ -167,7 +167,7 @@ const ExplorerView = () => {
 
   return (
     <>
-      <section className="lg:h-[calc(100vh-82px)] h-[calc(100vh-68px)] absolute lg:top-20 top-[68px] left-0 w-full z-20 flex items-center justify-center">
+      <section className="h-[calc(100vh-30px)] absolute top-[30px] left-0 w-full z-20 flex items-center justify-center">
         <div className="sm:max-w-xl mx-5 lg:mx-auto w-full space-y-5">
           <div className="relative flex items-center space-x-2">
             <input
@@ -216,7 +216,7 @@ const ExplorerView = () => {
         </div>
       </section>
 
-      <div className="lg:h-[calc(100vh-82px)] h-[calc(100vh-68px)] absolute lg:top-20 top-[68px] left-0 w-full">
+      <div className="h-[calc(100vh-30px)] absolute top-[30px] left-0 w-full">
         <div className="w-full h-[100%] bg-explore-gradient absolute bottom-0" />
         <img alt="bg" src="/explore-bg.jpg" className="w-full h-full object-cover" />
       </div>

@@ -584,7 +584,7 @@ const ClientsMap = () => {
   const isEmpty = !loading && !error && points.length > 0 && visiblePoints.length === 0;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-82px)]">
+    <div className="flex flex-col h-[calc(100vh-30px)]">
       <MapHeader
         search={search}
         onSearch={setSearch}

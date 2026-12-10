@@ -1,3 +1,17 @@
+# Renov Habitat · CRM propulsé par ADAT
+
+Le front du CRM est habillé avec l'OS ADAT (CRM sur mesure en marque blanche) : barre de menus, bureau avec applis et widgets, dock, recherche ⌘K, écran de connexion façon écran verrouillé.
+
+- `components/adat/preset.js` : préréglage Renov (marque, vert de la charte, fond d'écran, liste des applis).
+- `components/adat/adat.css` : styles ADAT, tous préfixés `adat-` ; ils ne touchent ni `body` ni les tableaux existants.
+- `components/adat/MenuBar.js` : barre de menus, rendue par `components/Navbar.js` sur chaque écran.
+- `components/adat/Desktop.js` : bureau (`/dashboard`) : planning du jour, calendrier qui ouvre le planning d'une date, ventes du mois.
+- `components/adat/Palette.js` : ⌘K / Ctrl+K : applis, « planning demain » ou « 12/03 », recherche de clients.
+- `components/adat/Dock.js` : visible sur le bureau ; dans les applis, il se range et revient au survol du bas de l'écran.
+
+Le back (`pages/api`, `models`, `lib`) n'est pas modifié : l'habillage lit uniquement les routes existantes (`/api/ventes`, `/api/ventes/search`, `/api/auth/*`).
+Le tableau « Tous les clients » (`components/AllSales.js`) et le planning jaune (`app/dates/[date]/page.js`) sont inchangés.
+
 This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
 
 ## Getting Started
