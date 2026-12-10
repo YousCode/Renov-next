@@ -11,7 +11,7 @@
 
 import React, { useEffect, useState, memo } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
-import Navbar from "@/components/Navbar";
+import { AppShell, Page, LoadingState, Notice } from "@/components/ui";
 import AddressAutocomplete from "@/components/AddressAutocomplete";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
@@ -19,7 +19,7 @@ import { useForm, Controller, useWatch } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { toast } from "react-toastify";
-import { faSave, faFile, faCopy, faDownload } from "@fortawesome/free-solid-svg-icons";
+import { faFile, faCopy, faDownload, faArrowLeft, faCheck } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
 //------------------------------------------------------------
@@ -76,11 +76,11 @@ const schema = yup.object({
 const Field = memo(function Field({ label, name, children, errorText }) {
   return (
     <div>
-      <label className="block mb-1 font-semibold text-gray-800" htmlFor={name.replace(/\s+/g, "_")}>
+      <label className="rh-label" htmlFor={name.replace(/\s+/g, "_")}>
         {label}
       </label>
       {children}
-      {errorText && <p className="text-red-600 text-xs mt-1">{errorText}</p>}
+      {errorText && <p className="text-rh-danger text-[12px] mt-1.5">{errorText}</p>}
     </div>
   );
 });
@@ -185,7 +185,7 @@ const EditSaleImproved = () => {
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error(await res.text());
-      toast.success("Vente mise à jour !");
+      toast.success("Vente enregistrée");
       setTimeout(() => router.back(), 1200);
     } catch (err) {
       toast.error(err.message || "Erreur lors de l’enregistrement");
@@ -212,14 +212,48 @@ const EditSaleImproved = () => {
   };
 
   //--------------------------------------------------------
-  if (loading) return <div className="flex h-screen items-center justify-center">Chargement…</div>;
-  if (error) return <div className="text-red-600 text-center mt-10">Erreur : {error}</div>;
+  if (loading) return <AppShell><LoadingState label="Chargement de la vente…" /></AppShell>;
+  if (error)
+    return (
+      <AppShell>
+        <Page size="narrow">
+          <Notice
+            tone="danger"
+            title="Cette vente n'a pas pu être chargée"
+            action={<button onClick={() => router.back()} className="rh-btn rh-btn-ghost h-9">Retour</button>}
+          >
+            {error}
+          </Notice>
+        </Page>
+      </AppShell>
+    );
+
+  const clientLabel = [getValues("NOM DU CLIENT"), getValues("prenom")].filter(Boolean).join(" ");
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-green-200 to-gray-600">
-      <Navbar />
-      <div className="max-w-4xl mx-auto py-8 px-4">
-        <h2 className="text-2xl font-bold text-white text-center mb-6">Éditer la vente</h2>
+    <AppShell>
+      <Page size="default" className="max-w-5xl pb-28">
+        <button onClick={() => router.back()} className="rh-btn rh-btn-quiet h-8 px-2 -ml-2 mb-4 text-[13px]">
+          <FontAwesomeIcon icon={faArrowLeft} className="w-3 h-3" />
+          Retour
+        </button>
+        <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between mb-8">
+          <div className="min-w-0">
+            <h1 className="rh-title">Modifier la vente</h1>
+            {clientLabel && <p className="rh-sub mt-2 truncate">{clientLabel}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => router.push(`/file/details/${id}`)} className="rh-btn rh-btn-ghost">
+              <FontAwesomeIcon icon={faFile} className="w-3.5 h-3.5 text-rh-muted" /> Fiche de pose
+            </button>
+            <button type="button" onClick={() => copyCSV(getValues())} className="rh-btn rh-btn-ghost">
+              <FontAwesomeIcon icon={faCopy} className="w-3.5 h-3.5 text-rh-muted" /> Copier CSV
+            </button>
+            <button type="button" onClick={() => downloadCSV(getValues())} className="rh-btn rh-btn-ghost">
+              <FontAwesomeIcon icon={faDownload} className="w-3.5 h-3.5 text-rh-muted" /> Télécharger CSV
+            </button>
+          </div>
+        </header>
 
         {/* ⚠️ On neutralise TOTALEMENT le submit natif du formulaire */}
         <form
@@ -229,223 +263,236 @@ const EditSaleImproved = () => {
             if (e.key === "Enter") e.preventDefault();
           }}
           noValidate
-          className="bg-white bg-opacity-90 rounded-lg shadow-2xl p-6 grid grid-cols-2 gap-6 text-sm"
+          className="rh-card divide-y divide-rh-line/70 text-sm"
         >
-          {/* Date de vente */}
-          <Field label="Date de Vente" name="DATE DE VENTE" errorText={errors["DATE DE VENTE"]?.message}>
-            <Controller
-              control={control}
-              name="DATE DE VENTE"
-              render={({ field }) => (
-                <DatePicker
-                  selected={field.value}
-                  onChange={field.onChange}
-                  className="border p-2 rounded w-full"
-                  dateFormat="dd/MM/yyyy"
-                />
-              )}
-            />
-          </Field>
-
-          {/* NUMERO BC */}
-          <Field label="NUMERO BC" name="NUMERO BC" errorText={errors["NUMERO BC"]?.message}>
-            <Controller control={control} name="NUMERO BC" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-
-          {/* CIVILITE */}
-          <Field label="CIVILITE" name="CIVILITE" errorText={errors["CIVILITE"]?.message}>
-            <Controller control={control} name="CIVILITE" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-
-          {/* NOM & PRENOM */}
-          <Field label="Nom" name="NOM DU CLIENT" errorText={errors["NOM DU CLIENT"]?.message}>
-            <Controller control={control} name="NOM DU CLIENT" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-          <Field label="Prénom" name="prenom" errorText={errors["prenom"]?.message}>
-            <Controller control={control} name="prenom" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-
-          {/* Adresse */}
-          <Field label="Adresse" name="ADRESSE DU CLIENT" errorText={errors["ADRESSE DU CLIENT"]?.message}>
-            <Controller
-              control={control}
-              name="ADRESSE DU CLIENT"
-              render={({ field }) => (
-                <AddressAutocomplete
-                  value={field.value}
-                  onChange={field.onChange}
-                  onSelect={({ address, city, postcode }) => {
-                    field.onChange(address);
-                    if (city) setValue("VILLE", city, { shouldValidate: true, shouldDirty: true });
-                    if (postcode) setValue("CP", postcode, { shouldValidate: true, shouldDirty: true });
-                  }}
-                />
-              )}
-            />
-          </Field>
-          <Field label="CODE INTERP etage" name="CODE INTERP etage" errorText={errors["CODE INTERP etage"]?.message}>
-            <Controller control={control} name="CODE INTERP etage" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-          <Field label="Ville" name="VILLE" errorText={errors["VILLE"]?.message}>
-            <Controller control={control} name="VILLE" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-          <Field label="CP" name="CP" errorText={errors["CP"]?.message}>
-            <Controller control={control} name="CP" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-
-          {/* Téléphone & Vendeur */}
-          <Field label="Téléphone" name="TELEPHONE" errorText={errors["TELEPHONE"]?.message}>
-            <Controller control={control} name="TELEPHONE" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-          <Field label="Vendeur" name="VENDEUR" errorText={errors["VENDEUR"]?.message}>
-            <Controller control={control} name="VENDEUR" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-
-          {/* Designation */}
-          <Field label="Désignation" name="DESIGNATION" errorText={errors["DESIGNATION"]?.message}>
-            <Controller control={control} name="DESIGNATION" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
-
-          {/* TVA */}
-          <Field label="Taux TVA (%)" name="TAUX TVA" errorText={errors["TAUX TVA"]?.message}>
-            <Controller
-              control={control}
-              name="TAUX TVA"
-              render={({ field }) => (
-                <select
-                  {...field}
-                  value={field.value ?? 10}
-                  onChange={(e) => field.onChange(parseNumber(e.target.value))}
-                  className="border p-2 rounded w-full"
-                >
-                  {[0, 5.5, 10, 20].map((v) => (
-                    <option key={v} value={v}>
-                      {v}%
-                    </option>
-                  ))}
-                </select>
-              )}
-            />
-          </Field>
-
-          {/* TTC – empêche tout submit/blur parasite */}
-          <Field label="Montant TTC" name="MONTANT TTC" errorText={errors["MONTANT TTC"]?.message}>
-            <Controller
-              control={control}
-              name="MONTANT TTC"
-              render={({ field }) => (
-                <input
-                  id="MONTANT_TTC"
-                  type="text"
-                  inputMode="decimal"
-                  enterKeyHint="next"
-                  autoComplete="off"
-                  {...field}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
-                  }}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(",", ".");
-                    field.onChange(val);
-                  }}
-                  className="border p-2 rounded w-full"
-                />
-              )}
-            />
-          </Field>
-
-          {/* HT (readonly) */}
-          <Field label="Montant HT (calculé)" name="MONTANT HT" errorText={errors["MONTANT HT"]?.message}>
-            <Controller control={control} name="MONTANT HT" render={({ field }) => <input {...field} readOnly className="border p-2 rounded w-full bg-gray-100" />} />
-          </Field>
-
-          {/* Montant annulé */}
-          <Field label="Montant annulé" name="MONTANT ANNULE" errorText={errors["MONTANT ANNULE"]?.message}>
-            <Controller
-              control={control}
-              name="MONTANT ANNULE"
-              render={({ field }) => (
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  enterKeyHint="next"
-                  autoComplete="off"
-                  {...field}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
-                  }}
-                  onChange={(e) => field.onChange(e.target.value.replace(",", "."))}
-                  className="border p-2 rounded w-full"
-                />
-              )}
-            />
-          </Field>
-
-          {/* Etat */}
-          <Field label="État" name="ETAT" errorText={errors["ETAT"]?.message}>
-            <Controller
-              control={control}
-              name="ETAT"
-              render={({ field }) => (
-                <select {...field} className="border p-2 rounded w-full">
-                  <option value="">Sélectionner…</option>
-                  <option value="En attente">En attente</option>
-                  <option value="Confirmé">Confirmé</option>
-                  <option value="Annulé">Annulé</option>
-                </select>
-              )}
-            />
-          </Field>
-
-          {/* Prévision chantier */}
-          <Field label="Prévision chantier" name="PREVISION CHANTIER" errorText={errors["PREVISION CHANTIER"]?.message}>
-            <Controller
-              control={control}
-              name="PREVISION CHANTIER"
-              render={({ field }) => (
-                <DatePicker
-                  selected={field.value}
-                  onChange={field.onChange}
-                  className="border p-2 rounded w-full"
-                  dateFormat="dd/MM/yyyy"
-                  placeholderText="Choisir une date"
-                />
-              )}
-            />
-          </Field>
-
-          {/* Observation */}
-          <Field label="Observation" name="OBSERVATION" errorText={errors["OBSERVATION"]?.message}>
-            <Controller control={control} name="OBSERVATION" render={({ field }) => <input {...field} className="border p-2 rounded w-full" />} />
-          </Field>
+          <section className="grid gap-x-8 gap-y-5 p-6 sm:p-8 lg:grid-cols-[220px_1fr]">
+            <div>
+              <h2 className="rh-h2">Vente</h2>
+              <p className="text-[13px] text-rh-muted mt-1">Bon de commande, vendeur et état du dossier.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+            <Field label="Date de vente" name="DATE DE VENTE" errorText={errors["DATE DE VENTE"]?.message}>
+              <Controller
+                control={control}
+                name="DATE DE VENTE"
+                render={({ field }) => (
+                  <DatePicker
+                    id="DATE_DE_VENTE"
+                    selected={field.value}
+                    onChange={field.onChange}
+                    className="rh-input rh-num"
+                    dateFormat="dd/MM/yyyy"
+                  />
+                )}
+              />
+            </Field>
+            <Field label="Numéro de bon de commande" name="NUMERO BC" errorText={errors["NUMERO BC"]?.message}>
+              <Controller control={control} name="NUMERO BC" render={({ field }) => <input {...field} id="NUMERO_BC" className="rh-input" />} />
+            </Field>
+            <Field label="Vendeur" name="VENDEUR" errorText={errors["VENDEUR"]?.message}>
+              <Controller control={control} name="VENDEUR" render={({ field }) => <input {...field} id="VENDEUR" className="rh-input" />} />
+            </Field>
+            <Field label="État" name="ETAT" errorText={errors["ETAT"]?.message}>
+              <Controller
+                control={control}
+                name="ETAT"
+                render={({ field }) => (
+                  <select {...field} id="ETAT" className="rh-input">
+                    <option value="">Sélectionner…</option>
+                    <option value="En attente">En attente</option>
+                    <option value="Confirmé">Confirmé</option>
+                    <option value="Annulé">Annulé</option>
+                  </select>
+                )}
+              />
+            </Field>
+            <Field label="Prévision chantier" name="PREVISION CHANTIER" errorText={errors["PREVISION CHANTIER"]?.message}>
+              <Controller
+                control={control}
+                name="PREVISION CHANTIER"
+                render={({ field }) => (
+                  <DatePicker
+                    id="PREVISION_CHANTIER"
+                    selected={field.value}
+                    onChange={field.onChange}
+                    className="rh-input rh-num"
+                    dateFormat="dd/MM/yyyy"
+                    placeholderText="Choisir une date"
+                  />
+                )}
+              />
+            </Field>
+            </div>
+          </section>
+          <section className="grid gap-x-8 gap-y-5 p-6 sm:p-8 lg:grid-cols-[220px_1fr]">
+            <div>
+              <h2 className="rh-h2">Client</h2>
+              <p className="text-[13px] text-rh-muted mt-1">Coordonnées et adresse d&apos;intervention.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+            <Field label="Civilité" name="CIVILITE" errorText={errors["CIVILITE"]?.message}>
+              <Controller control={control} name="CIVILITE" render={({ field }) => <input {...field} id="CIVILITE" className="rh-input" />} />
+            </Field>
+            <Field label="Téléphone" name="TELEPHONE" errorText={errors["TELEPHONE"]?.message}>
+              <Controller control={control} name="TELEPHONE" render={({ field }) => <input {...field} id="TELEPHONE" inputMode="tel" className="rh-input" />} />
+            </Field>
+            <Field label="Nom" name="NOM DU CLIENT" errorText={errors["NOM DU CLIENT"]?.message}>
+              <Controller control={control} name="NOM DU CLIENT" render={({ field }) => <input {...field} id="NOM_DU_CLIENT" className="rh-input" />} />
+            </Field>
+            <Field label="Prénom" name="prenom" errorText={errors["prenom"]?.message}>
+              <Controller control={control} name="prenom" render={({ field }) => <input {...field} id="prenom" className="rh-input" />} />
+            </Field>
+            <div className="sm:col-span-2"><Field label="Adresse" name="ADRESSE DU CLIENT" errorText={errors["ADRESSE DU CLIENT"]?.message}>
+              <Controller
+                control={control}
+                name="ADRESSE DU CLIENT"
+                render={({ field }) => (
+                  <AddressAutocomplete
+                    value={field.value}
+                    onChange={field.onChange}
+                    className="rh-input"
+                    inputProps={{ id: "ADRESSE_DU_CLIENT" }}
+                    onSelect={({ address, city, postcode }) => {
+                      field.onChange(address);
+                      if (city) setValue("VILLE", city, { shouldValidate: true, shouldDirty: true });
+                      if (postcode) setValue("CP", postcode, { shouldValidate: true, shouldDirty: true });
+                    }}
+                  />
+                )}
+              />
+            </Field></div>
+            <div className="sm:col-span-2"><Field label="Bâtiment, code, étage" name="CODE INTERP etage" errorText={errors["CODE INTERP etage"]?.message}>
+              <Controller control={control} name="CODE INTERP etage" render={({ field }) => <input {...field} id="CODE_INTERP_etage" className="rh-input" />} />
+            </Field></div>
+            <Field label="Ville" name="VILLE" errorText={errors["VILLE"]?.message}>
+              <Controller control={control} name="VILLE" render={({ field }) => <input {...field} id="VILLE" className="rh-input" />} />
+            </Field>
+            <Field label="Code postal" name="CP" errorText={errors["CP"]?.message}>
+              <Controller control={control} name="CP" render={({ field }) => <input {...field} id="CP" inputMode="numeric" className="rh-input" />} />
+            </Field>
+            </div>
+          </section>
+          <section className="grid gap-x-8 gap-y-5 p-6 sm:p-8 lg:grid-cols-[220px_1fr]">
+            <div>
+              <h2 className="rh-h2">Travaux et montants</h2>
+              <p className="text-[13px] text-rh-muted mt-1">Le montant HT se calcule à partir du TTC et du taux de TVA.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+            <div className="sm:col-span-2"><Field label="Désignation" name="DESIGNATION" errorText={errors["DESIGNATION"]?.message}>
+              <Controller control={control} name="DESIGNATION" render={({ field }) => <input {...field} id="DESIGNATION" className="rh-input" />} />
+            </Field></div>
+            <Field label="Taux de TVA" name="TAUX TVA" errorText={errors["TAUX TVA"]?.message}>
+              <Controller
+                control={control}
+                name="TAUX TVA"
+                render={({ field }) => (
+                  <select
+                    {...field}
+                    id="TAUX_TVA"
+                    value={field.value ?? 10}
+                    onChange={(e) => field.onChange(parseNumber(e.target.value))}
+                    className="rh-input rh-num"
+                  >
+                    {[0, 5.5, 10, 20].map((v) => (
+                      <option key={v} value={v}>
+                        {v}%
+                      </option>
+                    ))}
+                  </select>
+                )}
+              />
+            </Field>
+            <Field label="Montant TTC" name="MONTANT TTC" errorText={errors["MONTANT TTC"]?.message}>
+              <Controller
+                control={control}
+                name="MONTANT TTC"
+                render={({ field }) => (
+                  <div className="relative">
+                    <input
+                      id="MONTANT_TTC"
+                      type="text"
+                      inputMode="decimal"
+                      enterKeyHint="next"
+                      autoComplete="off"
+                      {...field}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      }}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(",", ".");
+                        field.onChange(val);
+                      }}
+                      className="rh-input rh-num pr-8"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-rh-muted pointer-events-none">€</span>
+                  </div>
+                )}
+              />
+            </Field>
+            <Field label="Montant HT (calculé)" name="MONTANT HT" errorText={errors["MONTANT HT"]?.message}>
+              <Controller control={control} name="MONTANT HT" render={({ field }) => (
+                <div className="relative">
+                  <input {...field} id="MONTANT_HT" readOnly className="rh-input rh-num pr-8" />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-rh-muted pointer-events-none">€</span>
+                </div>
+              )} />
+            </Field>
+            <Field label="Montant annulé" name="MONTANT ANNULE" errorText={errors["MONTANT ANNULE"]?.message}>
+              <Controller
+                control={control}
+                name="MONTANT ANNULE"
+                render={({ field }) => (
+                  <div className="relative">
+                    <input
+                      id="MONTANT_ANNULE"
+                      type="text"
+                      inputMode="decimal"
+                      enterKeyHint="next"
+                      autoComplete="off"
+                      {...field}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      }}
+                      onChange={(e) => field.onChange(e.target.value.replace(",", "."))}
+                      className="rh-input rh-num pr-8"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-rh-muted pointer-events-none">€</span>
+                  </div>
+                )}
+              />
+            </Field>
+            <div className="sm:col-span-2"><Field label="Observation" name="OBSERVATION" errorText={errors["OBSERVATION"]?.message}>
+              <Controller control={control} name="OBSERVATION" render={({ field }) => <input {...field} id="OBSERVATION" className="rh-input" />} />
+            </Field></div>
+            </div>
+          </section>
         </form>
+      </Page>
 
-        {/* Boutons */}
-        <div className="flex flex-wrap justify-center gap-4 mt-6">
-          {/* ✅ Unique manière d'envoyer le formulaire */}
-          <button type="button" onClick={handleSubmit(onSubmit)} className="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded">
-            <FontAwesomeIcon icon={faSave} /> Valider
-          </button>
-
-          <button type="button" onClick={() => router.push(`/file/details/${id}`)} className="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2 rounded">
-            <FontAwesomeIcon icon={faFile} /> Fichier
-          </button>
-
-          <button type="button" onClick={() => copyCSV(getValues())} className="bg-purple-500 hover:bg-purple-600 text-white px-6 py-2 rounded">
-            <FontAwesomeIcon icon={faCopy} /> Copier CSV
-          </button>
-          <button type="button" onClick={() => downloadCSV(getValues())} className="bg-green-500 hover:bg-green-600 text-white px-6 py-2 rounded">
-            <FontAwesomeIcon icon={faDownload} /> Télécharger CSV
-          </button>
+      {/* Barre d'enregistrement */}
+      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-rh-line bg-white/90 backdrop-blur">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <p className="text-[13px] text-rh-muted hidden sm:block">
+            {Object.keys(errors).length > 0
+              ? <span className="text-rh-danger">Corrigez les champs signalés avant d&apos;enregistrer.</span>
+              : "Les modifications sont enregistrées sur la vente."}
+          </p>
+          <div className="flex gap-2 ml-auto">
+            <button type="button" onClick={() => router.back()} className="rh-btn rh-btn-ghost">Annuler</button>
+            {/* ✅ Unique manière d'envoyer le formulaire */}
+            <button type="button" onClick={handleSubmit(onSubmit)} className="rh-btn rh-btn-primary px-5">
+              <FontAwesomeIcon icon={faCheck} className="w-3.5 h-3.5" /> Enregistrer
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 };
 

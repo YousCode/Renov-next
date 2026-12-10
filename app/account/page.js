@@ -3,11 +3,10 @@ import React, { useState } from "react";
 import { toast } from "react-toastify";
 import { useSelector } from "react-redux";
 import API from "@/services/api";
-import Navbar from "@/components/Navbar";
+import { AppShell, Page, PageHeader, LoadingState, initials } from "@/components/ui";
 
-const inputClass =
-  "bg-app-card-secondary border-transparent rounded w-full text-sm font-bold text-black placeholder:text-details-secondary px-4 h-11";
-const labelClass = "text-xxs font-bold text-details-secondary block";
+const inputClass = "rh-input h-11";
+const labelClass = "rh-label";
 
 // Le formulaire est monté avec `key={user._id}` : il s'initialise depuis l'utilisateur
 // courant sans effet de synchronisation, et se réinitialise si l'utilisateur change.
@@ -55,10 +54,20 @@ function AccountForm({ user }) {
   };
 
   return (
-    <section className="relative">
-      <h2 className="text-2xl font-bold text-white mb-4">Mon compte</h2>
-      <form className="grid grid-cols-2 gap-x-2.5 gap-y-4" onSubmit={handleSubmit}>
-        <div className="space-y-1">
+    <section className="rh-card overflow-hidden">
+      <div className="flex items-center gap-4 px-6 py-5 border-b border-rh-line/70 bg-rh-leaf-soft/40">
+        <span className="w-12 h-12 rounded-full bg-rh-forest text-white grid place-items-center font-semibold">
+          {initials(user.name, user.email)}
+        </span>
+        <div className="min-w-0">
+          <p className="text-[15px] font-semibold truncate">{user.name || "Sans nom"}</p>
+          <p className="text-[13px] text-rh-muted truncate">
+            {user.email}{user.role === "admin" ? " (administrateur)" : ""}
+          </p>
+        </div>
+      </div>
+      <form className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5 p-6" onSubmit={handleSubmit}>
+        <div>
           <label className={labelClass} htmlFor="name">Nom</label>
           <input
             id="name"
@@ -71,12 +80,13 @@ function AccountForm({ user }) {
           />
         </div>
 
-        <div className="space-y-1">
+        <div>
           <label className={labelClass} htmlFor="email">Email</label>
           <input id="email" type="email" name="email" value={values.email} readOnly className={inputClass} />
+          <p className="text-[12px] text-rh-muted mt-1.5">L&apos;email ne peut pas être modifié ici.</p>
         </div>
 
-        <div className="space-y-1">
+        <div>
           <label className={labelClass} htmlFor="password">Mot de passe</label>
           <input
             id="password"
@@ -91,7 +101,7 @@ function AccountForm({ user }) {
           />
         </div>
 
-        <div className="space-y-1">
+        <div>
           <label className={labelClass} htmlFor="confirmPassword">Confirmez votre mot de passe</label>
           <input
             id="confirmPassword"
@@ -106,13 +116,12 @@ function AccountForm({ user }) {
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-1/3 col-span-2 text-white font-bold rounded bg-[#4119B5] py-3 px-4 disabled:opacity-60"
-        >
-          {saving ? "Mise à jour…" : "Mettre à jour votre compte"}
-        </button>
+        <div className="sm:col-span-2 flex items-center justify-between gap-4 pt-5 mt-1 border-t border-rh-line/70">
+          <p className="text-[12px] text-rh-muted">Saisissez un mot de passe pour enregistrer vos modifications.</p>
+          <button type="submit" disabled={saving} className="rh-btn rh-btn-primary h-11 px-5 shrink-0">
+            {saving ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        </div>
       </form>
     </section>
   );
@@ -121,15 +130,13 @@ function AccountForm({ user }) {
 const AccountPage = () => {
   const user = useSelector((state) => state.Auth.user);
 
-  if (!user) return <div>Loading...</div>;
-
   return (
-    <div>
-      <Navbar />
-      <div className="p-6 max-w-5xl w-full mx-auto rounded-lg">
-        <AccountForm key={user._id} user={user} />
-      </div>
-    </div>
+    <AppShell>
+      <Page size="narrow">
+        <PageHeader title="Mon compte" subtitle="Votre nom et votre mot de passe de connexion." />
+        {user ? <AccountForm key={user._id} user={user} /> : <LoadingState />}
+      </Page>
+    </AppShell>
   );
 };
 

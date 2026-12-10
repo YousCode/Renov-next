@@ -301,15 +301,13 @@ const FitBounds = ({ points }) => {
 };
 
 const MapHeader = ({ search, onSearch, totalRevenue, totalClients, totalProjects, progress }) => (
-  <div className="px-5 py-3 bg-gradient-to-b from-white to-emerald-50/40 border-b border-emerald-100 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+  <div className="px-4 sm:px-6 py-3 bg-white border-b border-rh-line">
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
       <div className="flex items-center gap-3">
-        <span className="text-[10px] uppercase tracking-widest text-emerald-700/70 font-semibold">
-          Île-de-France
-        </span>
-        <h1 className="text-lg font-bold text-slate-900 tracking-tight font-garamond">
+        <h1 className="font-display text-[26px] leading-none text-rh-ink">
           Carte des clients
         </h1>
+        <span className="text-[13px] text-rh-muted">Île-de-France</span>
       </div>
 
       <Kpi label="Clients"  value={totalClients.toLocaleString("fr-FR")} />
@@ -322,9 +320,10 @@ const MapHeader = ({ search, onSearch, totalRevenue, totalClients, totalProjects
           value={search}
           onChange={(e) => onSearch(e.target.value)}
           placeholder="Nom, ville, vendeur, BC, mars 2026…"
-          className="pl-8 pr-3 py-1.5 border border-emerald-200 rounded-md text-slate-800 w-64 bg-white/80 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7db86e] focus:border-[#7db86e] text-sm"
+          aria-label="Rechercher sur la carte"
+          className="rh-input h-9 pl-8 w-64"
         />
-        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">⌕</span>
+        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-rh-muted text-sm pointer-events-none" aria-hidden>⌕</span>
       </div>
     </div>
 
@@ -346,7 +345,7 @@ const MapHeader = ({ search, onSearch, totalRevenue, totalClients, totalProjects
 
 const Kpi = ({ label, value, accent = false }) => (
   <div className="flex flex-col leading-tight">
-    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{label}</span>
+    <span className="text-[12px] text-rh-muted">{label}</span>
     <span className={`text-base font-bold tabular-nums ${accent ? "text-[#2da58d]" : "text-slate-800"}`}>
       {value}
     </span>
@@ -356,7 +355,7 @@ const Kpi = ({ label, value, accent = false }) => (
 const MapLegend = ({ stats, total, filter, onFilter }) => (
   <div className="absolute bottom-4 left-4 z-[500] bg-white/95 backdrop-blur-sm border border-emerald-100 rounded-xl shadow-lg overflow-hidden text-xs w-64">
     <div className="px-3 py-2 bg-gradient-to-b from-white to-emerald-50/50 border-b border-emerald-100">
-      <div className="text-[10px] uppercase tracking-widest text-emerald-700/80 font-semibold">Légende</div>
+      <div className="text-[13px] font-semibold text-rh-ink">Légende</div>
       <div className="text-slate-500 text-[11px] mt-0.5">Cliquez pour filtrer la carte</div>
     </div>
     <ul className="divide-y divide-emerald-50">
@@ -584,7 +583,7 @@ const ClientsMap = () => {
   const isEmpty = !loading && !error && points.length > 0 && visiblePoints.length === 0;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-82px)]">
+    <div className="flex flex-col h-[calc(100dvh-4rem)]">
       <MapHeader
         search={search}
         onSearch={setSearch}

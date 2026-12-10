@@ -1,14 +1,10 @@
-import { Navbar } from '@/components/Navbar';
 import SaleDetails from '@/components/SaleDetails';
+import { AppShell } from '@/components/ui';
 
-
-
-export default function ExplorerPage() {
-
-  return (<>
-  
-  <Navbar/>
-  <SaleDetails />
-  </>
-)
+export default function SaleDetailsPage() {
+  return (
+    <AppShell>
+      <SaleDetails />
+    </AppShell>
+  );
 }

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
-import Navbar from "@/components/Navbar";
+import { AppShell, LoadingState } from "@/components/ui";
 import { MyDocument } from "@/components/SaleDetails";
 import { toast } from "react-toastify";
 
@@ -30,13 +30,13 @@ const toISO = (d) => {
 // PDF Skeleton
 // ─────────────────────────────────────────────────────────────
 const PDFSkeleton = () => (
-  <div className="w-full h-full bg-gray-700 rounded-xl flex flex-col items-center justify-center gap-3 animate-pulse">
-    <div className="w-16 h-16 rounded-full bg-gray-600 flex items-center justify-center">
-      <svg className="w-8 h-8 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+  <div className="w-full h-full bg-white border border-rh-line rounded-xl flex flex-col items-center justify-center gap-3 animate-pulse">
+    <div className="w-16 h-16 rounded-full bg-rh-canvas flex items-center justify-center">
+      <svg className="w-8 h-8 text-rh-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
       </svg>
     </div>
-    <p className="text-gray-500 text-sm">Génération du PDF…</p>
+    <p className="text-rh-muted text-sm">Génération du PDF…</p>
   </div>
 );
 
@@ -44,28 +44,28 @@ const PDFSkeleton = () => (
 // Champ de formulaire
 // ─────────────────────────────────────────────────────────────
 const Field = ({ label, type = "text", value, onChange, placeholder }) => (
-  <div>
-    <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">{label}</label>
+  <label className="block">
+    <span className="rh-label">{label}</span>
     <input
       type={type}
       value={value || ""}
       onChange={e => onChange(e.target.value)}
       placeholder={placeholder}
-      className="w-full bg-gray-700 border border-gray-600 hover:border-gray-500 focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none transition-colors"
+      className="rh-input"
     />
-  </div>
+  </label>
 );
 
 // Select field
 const SelectField = ({ label, value, onChange, options }) => (
-  <div>
-    <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">{label}</label>
+  <label className="block">
+    <span className="rh-label">{label}</span>
     <select value={value || ""} onChange={e => onChange(e.target.value)}
-      className="w-full bg-gray-700 border border-gray-600 hover:border-gray-500 focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none transition-colors cursor-pointer">
+      className="rh-input">
       <option value="">—</option>
       {options.map(o => <option key={o} value={o}>{o}</option>)}
     </select>
-  </div>
+  </label>
 );
 
 // ─────────────────────────────────────────────────────────────
@@ -81,21 +81,20 @@ const Section = ({ id, title, icon, children, dragHandlers }) => {
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
-      className={`bg-gray-800 border rounded-xl overflow-hidden transition-all duration-150 ${
-        isDraggingOver ? "border-blue-500 shadow-lg shadow-blue-900/30 scale-[1.01]" : "border-gray-700/60"
+      className={`bg-white border rounded-2xl overflow-hidden transition-[border-color,box-shadow] duration-150 ${
+        isDraggingOver ? "border-rh-sage ring-4 ring-rh-sage/15" : "border-rh-line/80 shadow-card"
       }`}
     >
       {/* Handle */}
-      <div className="flex items-center gap-2 px-4 py-2.5 bg-gray-750 border-b border-gray-700/60 cursor-grab active:cursor-grabbing select-none">
-        <svg className="w-3.5 h-3.5 text-gray-600" viewBox="0 0 16 16" fill="currentColor">
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-rh-line/70 cursor-grab active:cursor-grabbing select-none" title="Glisser pour réorganiser">
+        <svg className="w-3.5 h-3.5 text-rh-muted/60" viewBox="0 0 16 16" fill="currentColor">
           <circle cx="5" cy="4" r="1.2"/><circle cx="11" cy="4" r="1.2"/>
           <circle cx="5" cy="8" r="1.2"/><circle cx="11" cy="8" r="1.2"/>
           <circle cx="5" cy="12" r="1.2"/><circle cx="11" cy="12" r="1.2"/>
         </svg>
-        <span className="text-xs">{icon}</span>
-        <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider">{title}</span>
+        <span className="text-[13px] font-semibold text-rh-ink">{title}</span>
       </div>
-      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">{children}</div>
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">{children}</div>
     </div>
   );
 };
@@ -116,24 +115,27 @@ const ImageDropzone = ({ label, value, onChange }) => {
 
   return (
     <div>
-      <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">{label}</label>
+      <span className="rh-label">{label}</span>
       <div
+        role="button"
+        tabIndex={0}
+        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); } }}
         onDragOver={e => { e.preventDefault(); setDraggingFile(true); }}
         onDragLeave={() => setDraggingFile(false)}
         onDrop={e => { e.preventDefault(); setDraggingFile(false); readFile(e.dataTransfer.files[0]); }}
         onClick={() => inputRef.current?.click()}
-        className={`relative border-2 border-dashed rounded-xl h-24 flex flex-col items-center justify-center cursor-pointer transition-all ${
-          draggingFile ? "border-blue-500 bg-blue-500/10" : "border-gray-600 hover:border-gray-500 bg-gray-700/40"
+        className={`relative border-2 border-dashed rounded-xl h-24 flex flex-col items-center justify-center cursor-pointer transition-colors rh-focus ${
+          draggingFile ? "border-rh-sage bg-rh-sage/10" : "border-rh-line hover:border-[#c6d0c3] bg-rh-canvas/60"
         }`}
       >
         {value ? (
-          <img src={value} alt="preview" className="h-full w-full object-contain rounded-xl p-1" />
+          <img src={value} alt="Aperçu" className="h-full w-full object-contain rounded-xl p-1" />
         ) : (
           <>
-            <svg className="w-6 h-6 text-gray-500 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-6 h-6 text-rh-muted mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
             </svg>
-            <p className="text-[11px] text-gray-500">Glisser une image ici</p>
+            <p className="text-[12px] text-rh-muted">Glissez une image ou cliquez</p>
           </>
         )}
         <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={e => readFile(e.target.files[0])} />
@@ -230,15 +232,9 @@ export default function PDFEditorPage() {
   });
 
   if (loading || !form) return (
-    <div className="min-h-screen bg-gray-900 flex flex-col">
-      <Navbar />
-      <div className="flex-1 flex items-center justify-center">
-        <div className="space-y-2 text-center">
-          <div className="w-10 h-10 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto"/>
-          <p className="text-gray-500 text-sm">Chargement…</p>
-        </div>
-      </div>
-    </div>
+    <AppShell>
+      <LoadingState label="Chargement de la fiche…" />
+    </AppShell>
   );
 
   const SECTION_CONFIG = {
@@ -312,30 +308,29 @@ export default function PDFEditorPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white flex flex-col">
-      <Navbar />
+    <AppShell mainClassName="flex flex-col">
 
       {/* ── Barre d'actions ── */}
-      <div className="bg-gray-800/80 backdrop-blur border-b border-gray-700/60 px-4 py-2.5 flex items-center gap-3 sticky top-0 z-20">
+      <div className="bg-white/90 backdrop-blur border-b border-rh-line px-4 sm:px-6 py-3 flex items-center gap-3 sticky top-0 z-20">
         <button onClick={() => router.back()}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-xs text-gray-300 hover:text-white transition-colors border border-gray-600">
-          ← Retour
+          className="rh-btn rh-btn-ghost h-9 px-3">
+          Retour
         </button>
 
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-white truncate">
-            {form["CIVILITE"] ? `${form["CIVILITE"]} ` : ""}{form["NOM DU CLIENT"] || "Client"}{form["prenom"] ? ` ${form["prenom"]}` : ""} · BC #{form["NUMERO BC"]}
+          <p className="text-[15px] font-semibold text-rh-ink truncate">
+            {form["CIVILITE"] ? `${form["CIVILITE"]} ` : ""}{form["NOM DU CLIENT"] || "Client"}{form["prenom"] ? ` ${form["prenom"]}` : ""}{form["NUMERO BC"] ? `, bon de commande ${form["NUMERO BC"]}` : ""}
           </p>
-          <p className="text-[10px] text-gray-500 truncate">
-            {[form["ADRESSE DU CLIENT"], form["CP"], form["VILLE"]].filter(Boolean).join(", ") || "Éditeur PDF · glissez les sections pour réorganiser"}
+          <p className="text-[12px] text-rh-muted truncate">
+            {[form["ADRESSE DU CLIENT"], form["CP"], form["VILLE"]].filter(Boolean).join(", ") || "Fiche de pose : glissez les sections pour les réorganiser"}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button onClick={handleSave} disabled={saving}
-            className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg text-xs font-semibold text-white transition-colors">
-            {saving ? <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"/> : "💾"}
-            {saving ? "Sauvegarde…" : "Sauvegarder"}
+            className="rh-btn rh-btn-primary h-9">
+            {saving && <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"/>}
+            {saving ? "Enregistrement…" : "Enregistrer"}
           </button>
 
           {pdfData && (
@@ -345,8 +340,8 @@ export default function PDFEditorPage() {
             >
               {({ loading: dl }) => (
                 <button disabled={dl}
-                  className="flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 rounded-lg text-xs font-semibold text-white transition-colors">
-                  {dl ? "…" : "⬇"} Télécharger
+                  className="rh-btn rh-btn-accent h-9">
+                  {dl ? "Préparation…" : "Télécharger le PDF"}
                 </button>
               )}
             </PDFDownloadLink>
@@ -358,10 +353,10 @@ export default function PDFEditorPage() {
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
 
         {/* Panneau gauche : formulaire */}
-        <div className="w-full lg:w-[420px] lg:shrink-0 overflow-y-auto bg-gray-900 border-r border-gray-700/60">
+        <div className="w-full lg:w-[440px] lg:shrink-0 overflow-y-auto bg-rh-canvas border-r border-rh-line">
           <div className="p-4 space-y-3">
-            <p className="text-[10px] text-gray-600 uppercase tracking-widest px-1">
-              ⠿ Glissez les sections pour réorganiser
+            <p className="text-[12px] text-rh-muted px-1">
+              Glissez les sections par leur poignée pour changer leur ordre.
             </p>
 
             {sections.map(id => {
@@ -377,12 +372,12 @@ export default function PDFEditorPage() {
         </div>
 
         {/* Panneau droit : aperçu PDF */}
-        <div className="flex-1 bg-gray-950 flex flex-col">
-          <div className="p-3 border-b border-gray-800 flex items-center justify-between">
-            <p className="text-[11px] text-gray-500 uppercase tracking-wider">Aperçu PDF (mise à jour automatique)</p>
+        <div className="flex-1 bg-[#e9ece6] flex flex-col min-h-[70vh]">
+          <div className="px-4 py-3 border-b border-rh-line flex items-center justify-between">
+            <p className="text-[13px] font-medium text-rh-ink">Aperçu du PDF</p>
             <div className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"/>
-              <span className="text-[10px] text-gray-600">Live</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-rh-sage"/>
+              <span className="text-[12px] text-rh-muted">Mis à jour automatiquement</span>
             </div>
           </div>
 
@@ -395,6 +390,6 @@ export default function PDFEditorPage() {
           </div>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

@@ -8,6 +8,7 @@ import { setUser } from '../redux/reducers/authReducer';
 const HomePage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
@@ -33,75 +34,94 @@ const HomePage = () => {
         dispatch(setUser({ _id, email, name, language, role }));
         router.push('/dashboard');
       } else {
-        setError('Email ou mot de passe incorrect');
+        setError('Email ou mot de passe incorrect. Vérifiez la saisie puis réessayez.');
       }
     } catch (err) {
-      setError('Email ou mot de passe incorrect');
+      setError('Email ou mot de passe incorrect. Vérifiez la saisie puis réessayez.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="relative flex items-center justify-center min-h-screen">
-      <div className="absolute inset-0 bg-overlay opacity-50"></div> {/* Image de fond avec opacité */}
-      <div className="relative z-10 flex flex-col items-center w-full max-w-sm px-4">
-        <img src="/logo.png" alt="Renov Habitat" className="h-16 mb-4 drop-shadow-lg" />
-        <h1 className="text-white mb-6 text-3xl font-semibold tracking-wide drop-shadow">
-          Connexion
-        </h1>
+    <div className="rh-app min-h-screen grid lg:grid-cols-[1.1fr_1fr]">
+      {/* Visuel */}
+      <aside className="relative h-56 sm:h-72 lg:h-auto overflow-hidden">
+        <img src="/explore-bg.jpg" alt="" className="absolute inset-0 w-full h-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-rh-forest via-rh-forest/50 to-rh-forest/60" />
+        <div className="relative h-full flex flex-col justify-between p-6 sm:p-10 lg:p-14 text-white">
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="" className="h-12 w-12 object-contain" />
+            <span className="font-display text-2xl">Renove Habitat</span>
+          </div>
+          <p className="hidden lg:block font-display text-[clamp(2.25rem,1.5rem+2vw,3.5rem)] leading-[1.02] max-w-[14ch]">
+            Rendez-vous, ventes et chantiers, au même endroit.
+          </p>
+        </div>
+      </aside>
 
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col w-full bg-black bg-opacity-80 p-8 rounded-2xl shadow-2xl backdrop-blur-sm"
-        >
-          <label htmlFor="email" className="mb-1 text-xs uppercase tracking-widest text-gray-300">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            placeholder="vous@exemple.fr"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            autoComplete="email"
-            className="mb-4 p-3 text-black rounded-lg outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
-          />
+      {/* Formulaire */}
+      <main className="flex flex-col justify-start lg:justify-center px-6 py-10 sm:px-12 lg:px-20">
+        <div className="w-full max-w-sm mx-auto lg:mx-0">
+          <h1 className="rh-title">Connexion</h1>
+          <p className="rh-sub mt-2 mb-8">Accédez au CRM avec votre adresse professionnelle.</p>
 
-          <label htmlFor="password" className="mb-1 text-xs uppercase tracking-widest text-gray-300">
-            Mot de passe
-          </label>
-          <input
-            id="password"
-            type="password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            autoComplete="current-password"
-            className="mb-4 p-3 text-black rounded-lg outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
-          />
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label htmlFor="email" className="rh-label">Email</label>
+              <input
+                id="email"
+                type="email"
+                placeholder="vous@renove-habitat.fr"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                className="rh-input h-11"
+              />
+            </div>
 
-          {error && (
-            <p className="mb-4 px-3 py-2 text-sm text-red-200 bg-red-900/50 border border-red-500/40 rounded-lg text-center">
-              {error}
-            </p>
-          )}
+            <div>
+              <label htmlFor="password" className="rh-label">Mot de passe</label>
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  className="rh-input h-11 pr-20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 px-2.5 rounded-md text-[13px] font-medium text-rh-muted hover:text-rh-ink hover:bg-rh-canvas rh-focus"
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? 'Masquer' : 'Afficher'}
+                </button>
+              </div>
+            </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="p-3 bg-blue-500 hover:bg-blue-600 active:bg-blue-700 disabled:opacity-60 disabled:cursor-wait text-white font-semibold rounded-lg transition-colors"
-          >
-            {submitting ? 'Connexion…' : 'Se connecter'}
-          </button>
-        </form>
+            {error && (
+              <p role="alert" className="px-3.5 py-2.5 text-sm text-[#8f2424] bg-[#fdf2f2] border border-[#f3c9c9] rounded-lg">
+                {error}
+              </p>
+            )}
 
-        <p className="mt-6 text-xs text-white/70 drop-shadow">
-          © {new Date().getFullYear()} Renov Habitat — CRM interne
-        </p>
-      </div>
+            <button type="submit" disabled={submitting} className="rh-btn rh-btn-primary w-full h-11 text-[15px]">
+              {submitting && <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />}
+              {submitting ? 'Connexion…' : 'Se connecter'}
+            </button>
+          </form>
+
+          <p className="mt-10 text-xs text-rh-muted">
+            © {new Date().getFullYear()} Renove Habitat, CRM interne
+          </p>
+        </div>
+      </main>
     </div>
   );
 };

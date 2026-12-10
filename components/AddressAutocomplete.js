@@ -85,14 +85,14 @@ const AddressAutocomplete = ({
         {...inputProps}
       />
       {loading && (
-        <div className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">…</div>
+        <div className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 border-rh-sage/25 border-t-rh-sage animate-spin" aria-hidden />
       )}
       {open && suggestions.length > 0 && (
-        <ul className="absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-auto bg-white border border-gray-300 rounded shadow-lg text-sm text-gray-900">
+        <ul className="absolute z-20 left-0 right-0 mt-1.5 max-h-60 overflow-auto bg-white border border-rh-line rounded-xl shadow-pop text-sm text-rh-ink p-1">
           {suggestions.map((feat) => (
             <li
               key={feat.properties?.id || feat.properties?.label}
-              className="px-3 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0"
+              className="px-3 py-2 rounded-lg hover:bg-rh-canvas cursor-pointer"
               onMouseDown={(e) => {
                 e.preventDefault();
                 handlePick(feat);

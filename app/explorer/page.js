@@ -1,19 +1,17 @@
 "use client";
 
-import { Navbar } from '@/components/Navbar';
 import dynamic from 'next/dynamic';
+import { AppShell, LoadingState } from '@/components/ui';
 
-const ExplorerView = dynamic(() => import('../../components/ExplorerView'), { ssr: false });
+const ExplorerView = dynamic(() => import('../../components/ExplorerView'), {
+  ssr: false,
+  loading: () => <LoadingState />,
+});
 
 export default function ExplorerPage() {
-
-  return (<>
-  
-  <Navbar/>
-  <ExplorerView />
-  </>
-)
+  return (
+    <AppShell>
+      <ExplorerView />
+    </AppShell>
+  );
 }
-
-
-

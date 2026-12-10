@@ -3,15 +3,15 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
-import Navbar from "@/components/Navbar";
+import { AppShell, Page, PageHeader, LoadingState, Notice, initials } from "@/components/ui";
 import API from "@/services/api";
 import { validatePassword } from "@/utils/validatePassword";
 
 const PASSWORD_RULE = "8 caractères minimum, avec une majuscule, une minuscule et un chiffre";
-const inputClass = "bg-white border border-gray-300 rounded px-3 h-10 text-sm text-black w-full";
+const inputClass = "rh-input";
 
 function formatDate(value) {
-  if (!value) return "jamais";
+  if (!value) return "Jamais";
   const d = new Date(value);
   return isNaN(d) ? "—" : d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
@@ -51,27 +51,35 @@ function UserRow({ user, onUpdated }) {
   };
 
   return (
-    <tr className="border-b border-gray-200 hover:bg-gray-50">
-      <td className="px-3 py-2 font-semibold">{user.name || "—"}</td>
-      <td className="px-3 py-2 text-gray-700">{user.email}</td>
-      <td className="px-3 py-2">
-        <select value={role} onChange={changeRole} disabled={busy} className={inputClass}>
-          <option value="normal">normal</option>
-          <option value="admin">admin</option>
+    <tr className="border-b border-rh-line/70 last:border-0 hover:bg-rh-canvas/60 transition-colors">
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-8 h-8 shrink-0 rounded-full bg-rh-leaf-soft text-rh-forest grid place-items-center text-[12px] font-semibold">{initials(user.name, user.email)}</span>
+          <div className="min-w-0">
+            <p className="font-medium text-rh-ink truncate">{user.name || "Sans nom"}</p>
+            <p className="text-[12px] text-rh-muted truncate">{user.email}</p>
+          </div>
+        </div>
+      </td>
+      <td className="px-4 py-3 w-48">
+        <select value={role} onChange={changeRole} disabled={busy} aria-label={`Rôle de ${user.name || user.email}`} className={inputClass}>
+          <option value="normal">Utilisateur</option>
+          <option value="admin">Administrateur</option>
         </select>
       </td>
-      <td className="px-3 py-2 text-gray-500 whitespace-nowrap">{formatDate(user.last_login_at)}</td>
-      <td className="px-3 py-2">
-        <form onSubmit={resetPassword} className="flex gap-2">
+      <td className="px-4 py-3 text-rh-muted whitespace-nowrap rh-num">{formatDate(user.last_login_at)}</td>
+      <td className="px-4 py-3">
+        <form onSubmit={resetPassword} className="flex gap-2 min-w-[280px]">
           <input
             type="text"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Nouveau mot de passe"
+            aria-label={`Nouveau mot de passe pour ${user.name || user.email}`}
             className={inputClass}
             autoComplete="off"
           />
-          <button type="submit" disabled={busy || !password} className="px-3 h-10 rounded bg-[#4119B5] text-white text-sm font-semibold whitespace-nowrap disabled:opacity-50">
+          <button type="submit" disabled={busy || !password} className="rh-btn rh-btn-ghost">
             Définir
           </button>
         </form>
@@ -105,14 +113,17 @@ function CreateUserForm({ onCreated }) {
   };
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-4 gap-2 bg-white rounded-lg p-4 shadow mb-6">
-      <input name="name" value={values.name} onChange={onChange} placeholder="Nom" className={inputClass} required />
-      <input name="email" type="email" value={values.email} onChange={onChange} placeholder="Email" className={inputClass} required />
-      <input name="password" type="text" value={values.password} onChange={onChange} placeholder="Mot de passe" className={inputClass} autoComplete="off" required />
-      <button type="submit" disabled={busy} className="h-10 rounded bg-green-600 text-white font-semibold disabled:opacity-50">
+    <form onSubmit={submit} className="rh-card p-5 mb-6">
+      <h2 className="rh-h2 mb-4">Ajouter un utilisateur</h2>
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_1.2fr_1fr_auto] gap-3">
+      <input name="name" value={values.name} onChange={onChange} placeholder="Nom" aria-label="Nom" className={inputClass} required />
+      <input name="email" type="email" value={values.email} onChange={onChange} placeholder="Email" aria-label="Email" className={inputClass} required />
+      <input name="password" type="text" value={values.password} onChange={onChange} placeholder="Mot de passe" aria-label="Mot de passe" className={inputClass} autoComplete="off" required />
+      <button type="submit" disabled={busy} className="rh-btn rh-btn-primary">
         Créer le compte
       </button>
-      <p className="md:col-span-4 text-xs text-gray-500">Mot de passe : {PASSWORD_RULE}.</p>
+      </div>
+      <p className="text-[12px] text-rh-muted mt-2.5">Mot de passe : {PASSWORD_RULE}.</p>
     </form>
   );
 }
@@ -137,22 +148,21 @@ export default function AdminUsersPage() {
   });
 
   let body;
-  if (!me) body = <p className="text-white">Chargement…</p>;
-  else if (me.role !== "admin") body = <p className="text-red-300 font-semibold">Accès réservé aux administrateurs.</p>;
-  else if (error) body = <p className="text-red-300">{error}</p>;
-  else if (!users) body = <p className="text-white">Chargement des utilisateurs…</p>;
+  if (!me) body = <LoadingState />;
+  else if (me.role !== "admin") body = <Notice tone="danger" title="Accès réservé aux administrateurs">Demandez à un administrateur de modifier votre rôle si vous avez besoin de cette page.</Notice>;
+  else if (error) body = <Notice tone="danger" title="La liste des utilisateurs n'a pas pu être chargée">{error}</Notice>;
+  else if (!users) body = <LoadingState label="Chargement des utilisateurs…" />;
   else body = (
     <>
       <CreateUserForm onCreated={upsert} />
-      <div className="overflow-x-auto bg-white rounded-lg shadow">
+      <div className="rh-card overflow-x-auto">
         <table className="w-full text-sm text-left">
-          <thead className="bg-gray-100 text-gray-600 uppercase text-xs">
+          <thead className="text-[12px] text-rh-muted border-b border-rh-line bg-rh-canvas/60">
             <tr>
-              <th className="px-3 py-2">Nom</th>
-              <th className="px-3 py-2">Email</th>
-              <th className="px-3 py-2">Rôle</th>
-              <th className="px-3 py-2">Dernière connexion</th>
-              <th className="px-3 py-2">Réinitialiser le mot de passe</th>
+              <th className="px-4 py-3 font-medium">Utilisateur</th>
+              <th className="px-4 py-3 font-medium">Rôle</th>
+              <th className="px-4 py-3 font-medium">Dernière connexion</th>
+              <th className="px-4 py-3 font-medium">Nouveau mot de passe</th>
             </tr>
           </thead>
           <tbody>
@@ -164,12 +174,14 @@ export default function AdminUsersPage() {
   );
 
   return (
-    <div>
-      <Navbar />
-      <div className="p-6 max-w-6xl w-full mx-auto">
-        <h2 className="text-2xl font-bold text-white mb-4">Utilisateurs</h2>
+    <AppShell>
+      <Page>
+        <PageHeader
+          title="Utilisateurs"
+          subtitle={users ? `${users.length} compte${users.length > 1 ? "s" : ""} ayant accès au CRM` : "Comptes ayant accès au CRM"}
+        />
         {body}
-      </div>
-    </div>
+      </Page>
+    </AppShell>
   );
 }

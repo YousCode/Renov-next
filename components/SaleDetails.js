@@ -185,20 +185,22 @@ const SaleDetails = () => {
   }, [id]);
 
   if (!sale) return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-900">
-      <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"/>
-    </main>
+    <div className="flex flex-col items-center justify-center gap-3 py-32 text-rh-muted text-sm">
+      <span className="w-7 h-7 rounded-full border-2 border-rh-sage/25 border-t-rh-sage animate-spin" role="status" aria-label="Chargement"/>
+      Chargement de la fiche…
+    </div>
   );
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-4 p-4 bg-gray-900">
-      <p className="text-white font-semibold">Fiche de Pose</p>
-      <div className="w-full h-[1650px]">
+    <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+      <h1 className="rh-title">Fiche de pose</h1>
+      <p className="rh-sub mt-2 mb-6">{[sale["NOM DU CLIENT"], sale["prenom"]].filter(Boolean).join(" ")}</p>
+      <div className="w-full h-[1650px] rounded-2xl overflow-hidden border border-rh-line shadow-card bg-white">
         <PDFViewer style={{ inlineSize:"100%", blockSize:"100%" }}>
           <MyDocument sale={sale} />
         </PDFViewer>
       </div>
-    </main>
+    </div>
   );
 };
 

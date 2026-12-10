@@ -115,3 +115,93 @@ body {
   filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.25));
 }
 
+
+/* ================================================================== */
+/*  Design system Renove Habitat (refonte front)                       */
+/*  Tout est scopé sous .rh-app : le tableau All sales et le planning  */
+/*  ne portent pas cette classe et restent strictement identiques.     */
+/* ================================================================== */
+@layer components {
+  .rh-app {
+    @apply font-ui bg-rh-canvas text-rh-ink antialiased;
+    font-feature-settings: "ss01", "cv11";
+    color-scheme: light;
+  }
+  .rh-app ::selection { background: #e6f1e2; color: #004225; }
+
+  .rh-title {
+    @apply font-display text-rh-ink;
+    font-weight: 400;
+    font-size: clamp(2rem, 1.4rem + 2vw, 2.75rem);
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+  }
+  .rh-h2 { @apply text-[15px] font-semibold text-rh-ink tracking-[-0.005em]; }
+  .rh-sub { @apply text-sm text-rh-muted; }
+  .rh-label { @apply block text-[13px] font-medium text-rh-ink/80 mb-1.5; }
+  .rh-num { font-variant-numeric: tabular-nums; }
+
+  .rh-card { @apply bg-rh-surface rounded-2xl border border-rh-line/80 shadow-card; }
+
+  .rh-input {
+    @apply w-full h-10 rounded-lg border border-rh-line bg-white px-3 text-sm text-rh-ink
+      placeholder:text-rh-muted/60 transition-[border-color,box-shadow] duration-150
+      hover:border-[#c6d0c3] focus:outline-none focus:border-rh-sage focus:ring-4 focus:ring-rh-sage/15
+      disabled:bg-rh-canvas disabled:text-rh-muted [&[readonly]]:bg-rh-canvas/70;
+  }
+  select.rh-input {
+    @apply pr-9 appearance-none cursor-pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235e6b63' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+  }
+
+  .rh-btn {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg text-sm font-medium
+      whitespace-nowrap select-none transition-colors duration-150
+      disabled:opacity-50 disabled:cursor-not-allowed
+      focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rh-sage/25;
+  }
+  .rh-btn-primary { @apply bg-rh-forest text-white hover:bg-rh-forest-2 active:bg-[#00301b]; }
+  .rh-btn-accent { @apply bg-rh-sage text-white hover:bg-rh-sage-dark; }
+  .rh-btn-ghost { @apply bg-white text-rh-ink border border-rh-line hover:bg-rh-canvas hover:border-[#c6d0c3]; }
+  .rh-btn-quiet { @apply text-rh-muted hover:text-rh-ink hover:bg-rh-ink/5; }
+
+  .rh-chip {
+    @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] font-medium
+      border border-rh-line bg-white text-rh-muted transition-colors
+      hover:text-rh-ink hover:border-[#c6d0c3]
+      focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rh-sage/25;
+  }
+  .rh-chip[aria-pressed="true"] { @apply bg-rh-forest border-rh-forest text-white; }
+
+  .rh-focus { @apply focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rh-sage/25; }
+}
+
+/* Datepicker harmonisé — uniquement dans les écrans refondus */
+.rh-app .react-datepicker {
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  border: 1px solid #dde3da;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px -12px rgba(0, 66, 37, 0.30);
+  overflow: hidden;
+}
+.rh-app .react-datepicker__header { background: #f3f5f1; border-bottom: 1px solid #dde3da; }
+.rh-app .react-datepicker__triangle { display: none; }
+.rh-app .react-datepicker__day--selected,
+.rh-app .react-datepicker__day--keyboard-selected,
+.rh-app .react-datepicker__month-text--selected,
+.rh-app .react-datepicker__month-text--keyboard-selected,
+.rh-app .react-datepicker__year-text--selected,
+.rh-app .react-datepicker__year-text--keyboard-selected,
+.rh-app .react-datepicker__day--in-range,
+.rh-app .react-datepicker__day--in-selecting-range {
+  background: #004225 !important;
+  color: #fff !important;
+  border-radius: 8px;
+}
+.rh-app .react-datepicker-wrapper { display: block; width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rh-app *, .rh-nav * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
