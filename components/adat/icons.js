@@ -28,6 +28,7 @@ const P = {
   expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
   reset: (<><path d="M4.500 9A8 8 0 1 1 4 13" /><path d="M4 4v5h5" /></>),
   layout: (<><rect x="3.5" y="4.500" width="17" height="15" rx="2.500" /><path d="M12 4.500v15M12 12h8.500" /></>),
+  duplicate: (<><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" /><path d="M15.5 8.5V6A2 2 0 0 0 13.500 4H6a2 2 0 0 0-2 2v7.500a2 2 0 0 0 2 2h2.500M14.250 11.500v5.500M11.500 14.250h5.500" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
 };

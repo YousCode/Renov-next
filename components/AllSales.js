@@ -10,6 +10,7 @@ import { toast } from "react-toastify";
 import {
   Page, Card, Button, Segmented, Field, SearchInput, Kpi, KpiSkeleton, TableSkeleton, Empty, ErrorNote, Dialog,
 } from "./adat/ui";
+import DuplicateSale from "./DuplicateSale";
 import { keepCopiedSale } from "./adat/clip";
 import { copyRich, tableHtml, tableText, xlsxBlob, download } from "./adat/excel";
 
@@ -141,7 +142,9 @@ const paidPercent = (sale) => {
 // ------------------------------------------------------------------
 // Tableau des ventes : tri au clic sur un titre, paiements au double-clic sur une ligne
 // ------------------------------------------------------------------
-const SalesTable = ({ sales,columns,sort,onSort,onDoubleClick,onEdit,onDetails,onCopy,onHide }) => {
+const ACTIONS = 196; // largeur de la colonne des boutons
+
+const SalesTable = ({ sales,columns,sort,onSort,onDoubleClick,onEdit,onDetails,onCopy,onDuplicate,onHide }) => {
   // Cmd/Ctrl + C sur plusieurs lignes sélectionnées : mêmes colonnes et même style que le bouton Copier
   const onCopyRows = (e)=>{
     const sel = window.getSelection();
@@ -156,10 +159,10 @@ const SalesTable = ({ sales,columns,sort,onSort,onDoubleClick,onEdit,onDetails,o
 
   return (
     <div className="adat-tblwrap tall">
-      <table className="adat-tbl sales" style={{ minWidth:columns.reduce((w,c)=>w+c.width,164), "--c1":`${columns[0].width}px` }} onCopy={onCopyRows}>
+      <table className="adat-tbl sales" style={{ minWidth:columns.reduce((w,c)=>w+c.width,ACTIONS), "--c1":`${columns[0].width}px` }} onCopy={onCopyRows}>
         <colgroup>
           {columns.map(c=><col key={c.key} style={{ width:c.width }}/>)}
-          <col style={{ width:164 }}/>
+          <col style={{ width:ACTIONS }}/>
         </colgroup>
         <thead>
           <tr>
@@ -197,6 +200,7 @@ const SalesTable = ({ sales,columns,sort,onSort,onDoubleClick,onEdit,onDetails,o
                     <Button size="sm" icon="edit" label="Modifier" onClick={()=>onEdit(sale)}/>
                     <Button size="sm" icon="file" label="Détails" onClick={()=>onDetails(sale)}/>
                     <Button size="sm" icon="copy" label="Copier la ligne" onClick={()=>onCopy(sale)}/>
+                    <Button size="sm" icon="duplicate" label="Dupliquer la vente" onClick={()=>onDuplicate(sale)}/>
                     <Button size="sm" icon="hide" label="Cacher" onClick={()=>onHide(sale)}/>
                   </div>
                 </td>
@@ -351,6 +355,7 @@ const AllSales = () => {
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState(null);
   const [modalSale,setModalSale] = useState(null);
+  const [duplicated,setDuplicated] = useState(null);
   const [pickColumns,setPickColumns] = useState(false);
   const [hiddenSales,setHiddenSales] = useState(()=>readList("hiddenSales"));
   const [hiddenColumns,setHiddenColumns] = useState(()=>readList("ventesColonnesCachees"));
@@ -364,7 +369,7 @@ const AllSales = () => {
     const controller = new AbortController();
     (async ()=>{
       try{
-        const res = await fetch("/api/ventes", { signal: controller.signal });
+        const res = await fetch("/api/ventes", { signal: controller.signal, cache: version ? "reload" : "default" });
         if(!res.ok) throw new Error(res.statusText);
         const data = await res.json();
         setSales(processSalesData(data.data || []));
@@ -546,7 +551,7 @@ const AllSales = () => {
             onDoubleClick={setModalSale}
             onEdit={s=>router.push(`/sales/edit/${s._id}`)}
             onDetails={s=>router.push(`/file/details/${s._id}`)}
-            onCopy={handleCopySale} onHide={handleHideSale}
+            onCopy={handleCopySale} onDuplicate={setDuplicated} onHide={handleHideSale}
           />
           <div className="adat-foot">
             <span>{plural(sortedSales.length,"vente","ventes")}</span>
@@ -569,6 +574,10 @@ const AllSales = () => {
 
       {pickColumns && (
         <ColumnsDialog columns={allColumns} hidden={hiddenColumns} onChange={changeColumns} onClose={()=>setPickColumns(false)}/>
+      )}
+
+      {duplicated && (
+        <DuplicateSale sale={duplicated} onClose={()=>setDuplicated(null)} onCreated={()=>{ setDuplicated(null); refetchSales(); }}/>
       )}
 
       {modalSale && (
