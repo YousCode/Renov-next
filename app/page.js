@@ -39,8 +39,8 @@ const HomePage = () => {
     try {
       const response = await axios.post('/api/auth/signin', { email, password });
       if (response.data.ok) {
-        const { _id, email, name, language, role } = response.data.user;
-        dispatch(setUser({ _id, email, name, language, role }));
+        const { _id, email, name, language, role, canManage } = response.data.user;
+        dispatch(setUser({ _id, email, name, language, role, canManage }));
         router.push('/dashboard');
       } else {
         setError('Email ou mot de passe incorrect');

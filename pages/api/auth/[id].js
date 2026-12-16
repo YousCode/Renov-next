@@ -3,7 +3,6 @@ import connectToDatabase from '../../../lib/mongodb';
 import User from '../../../models/user';
 import { capture } from '../../../sentry.js';
 import { requireAuth } from '../../../lib/auth';
-import { isTitulaireName } from '../../../utils/titulaires';
 import { validatePassword } from '../../../utils/validatePassword';
 
 // Champs qu'un utilisateur peut modifier sur son propre compte ; seul un titulaire peut changer le rôle
@@ -47,13 +46,6 @@ async function handler(req, res) {
       );
       if (isSelf && updates.role && updates.role !== req.user.role) {
         return res.status(400).send({ ok: false, code: 'SELF_ROLE' });
-      }
-      // Un titulaire peut être reconnu à son nom : personne ne peut prendre ce nom, ni le perdre, en modifiant son propre compte
-      if (isSelf && updates.name) {
-        const current = await User.findById(id).select('name');
-        if (isTitulaireName(updates.name) !== isTitulaireName(current?.name)) {
-          return res.status(403).send({ ok: false, code: 'NAME_RESERVED' });
-        }
       }
       if (updates.password) {
         if (!validatePassword(updates.password)) {

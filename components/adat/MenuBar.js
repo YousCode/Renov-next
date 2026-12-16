@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
-import { canManageAccounts } from "@/utils/titulaires";
 import axios from "axios";
 import { logoutUser } from "@/redux/reducers/authReducer";
 import { Icon } from "./icons";
@@ -41,7 +40,7 @@ export default function MenuBar({ fixed = false }) {
   const pathname = usePathname() || "";
   const dispatch = useDispatch();
   const user = useSelector((s) => s.Auth?.user ?? null);
-  const isAdmin = canManageAccounts(user);
+  const isAdmin = Boolean(user?.canManage);
   // Menu ouvert : son nom, sa position et l'écran où il a été ouvert (il se ferme quand l'écran change).
   const [open, setOpen] = useState(null);
   const menu = open && open.path === pathname ? open.id : null;

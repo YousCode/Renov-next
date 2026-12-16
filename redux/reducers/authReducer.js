@@ -14,7 +14,8 @@ export const setUser = (user) => ({
     email: user.email,
     name: user.name,
     language: user.language,
-    role: user.role // Ajoutez le rôle ici
+    role: user.role,
+    canManage: user.canManage === true // gestion des comptes, décidée par le serveur
   },
 });
 

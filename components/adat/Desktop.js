@@ -4,7 +4,6 @@
 // Données lues sur la route existante GET /api/ventes?month=&year= (aucune modification du back).
 import { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
-import { canManageAccounts } from "@/utils/titulaires";
 import MenuBar from "./MenuBar";
 import { AppIcon } from "./icons";
 import { appPath, visibleApps } from "./preset";
@@ -145,7 +144,7 @@ function Desk() {
   const open = useOpen();
   const [ctx, setCtx] = useState(null);
   const user = useSelector((s) => s.Auth?.user ?? null);
-  const isAdmin = canManageAccounts(user);
+  const isAdmin = Boolean(user?.canManage);
   const uid = user?._id;
   const desk = useDesk(uid);
   const onDrag = useDeskDrag(uid);

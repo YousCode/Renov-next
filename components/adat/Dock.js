@@ -5,14 +5,13 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSelector } from "react-redux";
-import { canManageAccounts } from "@/utils/titulaires";
 import { AppIcon } from "./icons";
 import { appForPath, appPath, visibleApps } from "./preset";
 import { AppLink, focusWin, useWins } from "./wins";
 
 export default function Dock() {
   const pathname = usePathname() || "";
-  const isAdmin = useSelector((s) => canManageAccounts(s.Auth?.user));
+  const isAdmin = useSelector((s) => Boolean(s.Auth?.user?.canManage));
   const [show, setShow] = useState(false);
   const onDesk = pathname === "/dashboard";
   const current = appForPath(pathname);

@@ -45,7 +45,7 @@ function AccountForm({ user }) {
         toast.error("Échec de la mise à jour du compte");
       }
     } catch (error) {
-      toast.error(error?.data?.code === "NAME_RESERVED" ? "Ce nom sert à reconnaître le titulaire du CRM : il ne peut pas être changé ici" : "Erreur lors de la mise à jour du compte");
+      toast.error("Erreur lors de la mise à jour du compte");
     } finally {
       setSaving(false);
     }

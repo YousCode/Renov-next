@@ -3,6 +3,7 @@ import User from '../../../models/user';
 import jwt from 'jsonwebtoken';
 import { setCookie } from 'cookies-next';
 import config from '../../../config';
+import { canManageAccounts } from '../../../utils/titulaires';
 
 // maxAge du cookie en SECONDES (1 an), aligné sur l'expiration du JWT
 const COOKIE_MAX_AGE = 31557600;
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
     const token = jwt.sign({ _id: user.id, role: user.role }, config.secret, { expiresIn: JWT_MAX_AGE }); // Inclure le rôle dans le token
     setCookie('jwt', token, { req, res, ...cookieOptions });
 
-    return res.status(200).send({ ok: true, user: { _id: user._id, email: user.email, name: user.name, language: user.language, role: user.role }, redirect: '/dashboard' }); // Inclure le rôle dans la réponse
+    return res.status(200).send({ ok: true, user: { _id: user._id, email: user.email, name: user.name, language: user.language, role: user.role, canManage: canManageAccounts(user) }, redirect: '/dashboard' }); // Inclure le rôle dans la réponse
   } catch (error) {
     console.error("Erreur lors de la connexion:", error);
     return res.status(500).send({ ok: false, code: "SERVER_ERROR" });

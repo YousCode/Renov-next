@@ -1,13 +1,14 @@
+import { createHash } from "crypto";
+
 // Gestion des comptes (créer, modifier, changer de rôle, supprimer) : réservée aux titulaires du CRM,
-// et seulement s'ils ont le rôle administrateur. Même règle côté serveur et côté écran.
-const EMAILS = ["renovhabitat@gmail.com"];
-const NAMES = [["damien", "rigonesi"]]; // reconnu dans les deux sens (prénom nom, nom prénom)
+// et seulement s'ils ont le rôle administrateur. Côté serveur uniquement : l'écran reçoit « canManage ».
+// Le dépôt est public, les emails sont donc gardés sous forme d'empreinte. Pour en ajouter un :
+//   node -e 'console.log(require("crypto").createHash("sha256").update("email@en.minuscules").digest("hex"))'
+const TITULAIRES = [
+  "b06eee9f10a06d7642257ce36272efbb2f741f275646b804733efa5c7c45f841",
+  "141d003a49ebd05c7c38246b48416231f9386507e5b49e5ff557a4327474f1e6",
+];
 
-export const TITULAIRES = "Damien Rigonesi et renovhabitat@gmail.com";
+const fingerprint = (email) => createHash("sha256").update(String(email || "").trim().toLowerCase()).digest("hex");
 
-const words = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[\s-]+/).filter(Boolean).sort().join(" ");
-
-export const isTitulaireName = (name) => NAMES.some((n) => words(n.join(" ")) === words(name));
-
-export const canManageAccounts = (user) =>
-  user?.role === "admin" && (EMAILS.includes(String(user.email || "").trim().toLowerCase()) || isTitulaireName(user.name));
+export const canManageAccounts = (user) => user?.role === "admin" && TITULAIRES.includes(fingerprint(user.email));
