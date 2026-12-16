@@ -25,7 +25,8 @@
   -webkit-font-smoothing: antialiased;
 }
 .adat *, .adat *::before, .adat *::after { box-sizing: border-box; }
-.adat button { cursor: pointer; font: inherit; color: inherit; }
+/* :where : priorité faible, pour que .adat-btn et .adat-icon gardent leur texte blanc. */
+:where(.adat) button { cursor: pointer; font: inherit; color: inherit; }
 .adat :focus-visible { outline: 2px solid var(--ax-accent-strong); outline-offset: 2px; }
 .adat h1, .adat h2, .adat h3 { margin: 0; font-weight: 600; letter-spacing: -.01em; }
 
