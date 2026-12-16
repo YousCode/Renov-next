@@ -3,9 +3,11 @@ import connectToDatabase from '../../../lib/mongodb';
 import User from '../../../models/user';
 import { capture } from '../../../sentry.js';
 import { requireAuth } from '../../../lib/auth';
+import { isTitulaireName } from '../../../utils/titulaires';
 import { validatePassword } from '../../../utils/validatePassword';
 
-// Champs qu'un utilisateur peut modifier sur son propre compte ; seul un admin peut changer le rôle
+// Champs qu'un utilisateur peut modifier sur son propre compte ; seul un titulaire peut changer le rôle
+// et agir sur les comptes des autres
 const SELF_EDITABLE = ['name', 'language', 'password'];
 const ADMIN_EDITABLE = [...SELF_EDITABLE, 'role'];
 
@@ -22,9 +24,9 @@ async function handler(req, res) {
     return res.status(400).send({ ok: false, code: 'INVALID_ID' });
   }
 
-  const isAdmin = req.user.role === 'admin';
-  const isSelf = String(req.user._id) === String(id);
-  if (!isAdmin && !isSelf) {
+  const { canManage } = req.user;
+  const isSelf = String(req.user._id) === String(id).toLowerCase();
+  if (!canManage && !isSelf) {
     return res.status(403).send({ ok: false, code: 'FORBIDDEN' });
   }
 
@@ -39,10 +41,20 @@ async function handler(req, res) {
     }
   } else if (req.method === 'PUT') {
     try {
-      const allowed = isAdmin ? ADMIN_EDITABLE : SELF_EDITABLE;
+      const allowed = canManage ? ADMIN_EDITABLE : SELF_EDITABLE;
       const updates = Object.fromEntries(
         Object.entries(req.body || {}).filter(([k, v]) => allowed.includes(k) && v !== undefined && v !== '')
       );
+      if (isSelf && updates.role && updates.role !== req.user.role) {
+        return res.status(400).send({ ok: false, code: 'SELF_ROLE' });
+      }
+      // Un titulaire peut être reconnu à son nom : personne ne peut prendre ce nom, ni le perdre, en modifiant son propre compte
+      if (isSelf && updates.name) {
+        const current = await User.findById(id).select('name');
+        if (isTitulaireName(updates.name) !== isTitulaireName(current?.name)) {
+          return res.status(403).send({ ok: false, code: 'NAME_RESERVED' });
+        }
+      }
       if (updates.password) {
         if (!validatePassword(updates.password)) {
           return res.status(400).send({ ok: false, code: 'PASSWORD_NOT_VALIDATED' });
@@ -61,11 +73,9 @@ async function handler(req, res) {
       return res.status(500).send({ ok: false, code: 'SERVER_ERROR' });
     }
   } else if (req.method === 'DELETE') {
-    // Suppression d'un compte : admins uniquement. Les ventes ne sont pas touchées.
+    // Suppression d'un compte : titulaires uniquement. Les ventes ne sont pas touchées.
     try {
-      // Le rôle du jeton peut dater de plusieurs jours : on le revérifie en base avant une action définitive
-      const actor = await User.findById(req.user._id).select('role');
-      if (actor?.role !== 'admin') return res.status(403).send({ ok: false, code: 'FORBIDDEN' });
+      if (!canManage) return res.status(403).send({ ok: false, code: 'FORBIDDEN' });
       if (isSelf) return res.status(400).send({ ok: false, code: 'SELF_DELETE' });
 
       const target = await User.findById(id).select('role');

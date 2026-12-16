@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { AppIcon } from "./icons";
 import { appPath, visibleApps } from "./preset";
+import { canManageAccounts } from "@/utils/titulaires";
 import { PALETTE_EVENT, openWallpaper } from "./events";
 import { useOpen } from "./wins";
 
@@ -47,7 +48,7 @@ const fdate = (v) => {
 
 export default function Palette() {
   const openApp = useOpen();
-  const isAdmin = useSelector((s) => s.Auth?.user?.role === "admin");
+  const isAdmin = useSelector((s) => canManageAccounts(s.Auth?.user));
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);

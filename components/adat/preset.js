@@ -12,7 +12,7 @@ export const PRESET = {
   accentStrong: "#3f7a33",
 };
 
-// c : couleur de l'icône façon App Store. admin : visible pour les administrateurs seulement.
+// c : couleur de l'icône façon App Store. admin : visible pour les titulaires seulement (utils/titulaires.js).
 // match : préfixes d'URL qui appartiennent à l'appli (pour le point « ouverte » du dock et le nom dans la barre).
 export const APPS = [
   { id: "desktop", t: "Bureau", icon: "home", c: "#636366", path: "/dashboard", match: ["/dashboard"], dockOnly: true },

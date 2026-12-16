@@ -24,5 +24,5 @@ async function handler(req, res) {
   }
 }
 
-// Liste des comptes : admins uniquement
-export default requireAuth(handler, { roles: ["admin"] });
+// Liste des comptes : titulaires uniquement
+export default requireAuth(handler, { manage: true });

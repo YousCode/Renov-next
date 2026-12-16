@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import Navbar from "@/components/Navbar";
 import { Button, Card, Chip, Dialog, Empty, ErrorNote, Field, TableSkeleton, Page, SearchInput, Segmented } from "@/components/adat/ui";
 import API from "@/services/api";
+import { TITULAIRES, canManageAccounts } from "@/utils/titulaires";
 import { validatePassword } from "@/utils/validatePassword";
 
 const PASSWORD_RULE = "8 caractères minimum, avec une majuscule, une minuscule et un chiffre";
@@ -16,7 +17,9 @@ const ERRORS = {
   SELF_DELETE: "Vous ne pouvez pas supprimer votre propre compte.",
   LAST_ADMIN: "Impossible : c'est le dernier administrateur.",
   USER_NOT_FOUND: "Ce compte n'existe plus. Rechargez la page.",
-  FORBIDDEN: "Action réservée aux administrateurs.",
+  FORBIDDEN: `Action réservée à ${TITULAIRES}.`,
+  SELF_ROLE: "Vous ne pouvez pas changer votre propre rôle.",
+  NAME_RESERVED: "Ce nom sert à reconnaître le titulaire du CRM : il ne peut pas être changé depuis ce compte.",
   SERVER_ERROR: "Le serveur a rencontré une erreur. Réessayez.",
   DB_UNAVAILABLE: "La base de données est indisponible. Réessayez dans un instant.",
   USER_ALREADY_REGISTERED: "Cet email a déjà un compte.",
@@ -166,7 +169,7 @@ function CreateDialog({ onClose, onCreated }) {
           <div>
             <Segmented label="Rôle" value={values.role} onChange={(v) => set("role", v)} options={ROLES} />
           </div>
-          <span className="h">Un administrateur peut gérer les comptes de toute l&apos;équipe.</span>
+          <span className="h">Seuls {TITULAIRES} peuvent gérer les comptes.</span>
         </div>
       </form>
     </Dialog>
@@ -326,7 +329,7 @@ export default function AdminUsersPage() {
   const [dialog, setDialog] = useState(null); // { type: "create" | "edit" | "delete", user }
 
   useEffect(() => {
-    if (me?.role !== "admin") return;
+    if (!canManageAccounts(me)) return;
     let cancelled = false;
     API.get("/api/users")
       .then(({ data }) => { if (!cancelled) setUsers(data.data || []); })
@@ -341,12 +344,12 @@ export default function AdminUsersPage() {
   const remove = (id) => setUsers((list) => list.filter((x) => x._id !== id));
   const closeDialog = () => setDialog(null);
 
-  const ready = me?.role === "admin" && !error && users;
+  const ready = canManageAccounts(me) && !error && users;
   const adminCount = ready ? users.filter(isAdmin).length : 0;
 
   let body;
   if (!me) body = <TableSkeleton rows={4} cols={5} />;
-  else if (me.role !== "admin") body = <ErrorNote>Accès réservé aux administrateurs.</ErrorNote>;
+  else if (!canManageAccounts(me)) body = <ErrorNote>La gestion des comptes est réservée à {TITULAIRES}.</ErrorNote>;
   else if (error) body = <ErrorNote>{error}</ErrorNote>;
   else if (!users) body = <TableSkeleton rows={4} cols={5} />;
   else {

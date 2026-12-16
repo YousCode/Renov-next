@@ -5,7 +5,7 @@ import { requireAuth } from '../../../lib/auth';
 
 // maxAge du cookie en SECONDES (1 an), aligné sur l'expiration du JWT
 
-// Création de compte réservée aux admins (pas d'inscription publique : sinon
+// Création de compte réservée aux titulaires (pas d'inscription publique : sinon
 // n'importe qui pourrait se créer un accès à la base clients)
 async function handler(req, res) {
   try {
@@ -62,4 +62,4 @@ async function handler(req, res) {
   }
 }
 
-export default requireAuth(handler, { roles: ['admin'] });
+export default requireAuth(handler, { manage: true });
