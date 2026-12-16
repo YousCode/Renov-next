@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { Card, Chip, Empty, ErrorNote, Page, SearchInput } from "@/components/adat/ui";
 
 // Utilitaires -----------------------------------------------------------
 const normalizeString = (str) => {
@@ -49,9 +50,57 @@ const decodeSalesParam = (raw) => {
 const get = (obj, key, fallback = "—") =>
   obj && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] ?? fallback : fallback;
 
+const FIELDS = [
+  ["NOM DU CLIENT", "Nom"],
+  ["TELEPHONE", "Téléphone"],
+  ["ADRESSE DU CLIENT", "Adresse"],
+  ["DESIGNATION", "Désignation"],
+  ["VILLE", "Ville"],
+];
+
+// Les 17 informations d'une fiche, dans l'ordre d'affichage. Troisième valeur : montant clé, mis en évidence.
+const details = (vente) => [
+  ["Date de vente", fmtDate(get(vente, "DATE DE VENTE"))],
+  ["Civilité", get(vente, "CIVILITE")],
+  ["Nom du client", get(vente, "NOM DU CLIENT")],
+  ["Prénom", get(vente, "prenom")],
+  ["Numéro BC", get(vente, "NUMERO BC")],
+  ["Adresse du client", get(vente, "ADRESSE DU CLIENT")],
+  ["Ville", get(vente, "VILLE")],
+  ["Code postal", get(vente, "CP")],
+  ["Téléphone", get(vente, "TELEPHONE")],
+  ["Vendeur", get(vente, "VENDEUR")],
+  ["Désignation", get(vente, "DESIGNATION")],
+  ["Taux TVA", get(vente, "TAUX TVA")],
+  // Anciennes données : la clé portait une espace finale
+  ["Montant TTC", fmtMoney(get(vente, "MONTANT TTC", get(vente, "MONTANT TTC "))), true],
+  ["Montant HT", fmtMoney(get(vente, "MONTANT HT")), true],
+  ["Montant annulé", fmtMoney(get(vente, "MONTANT ANNULE")), true],
+  ["CA mensuel", fmtMoney(get(vente, "CA MENSUEL")), true],
+  ["État", get(vente, "ETAT")],
+];
+
+function ClientCard({ vente }) {
+  const etat = get(vente, "ETAT", "");
+  return (
+    <Card
+      title={get(vente, "NOM DU CLIENT", "") || "Client sans nom"}
+      action={etat && <Chip tone={normalizeString(etat) === "annule" ? "bad" : undefined}>{etat}</Chip>}
+    >
+      <dl className="adat-dl">
+        {details(vente).map(([label, value, key]) => (
+          <React.Fragment key={label}>
+            <dt>{label}</dt>
+            <dd>{key ? <strong>{value}</strong> : value === "" ? "—" : value}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
 // Composant -------------------------------------------------------------
 const SearchClient = () => {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   // Nouveaux états pour la recherche
@@ -61,13 +110,15 @@ const SearchClient = () => {
   // Les ventes viennent de l'URL (?sales=...) : dérivées, pas stockées dans un état
   const { ventes, message } = useMemo(() => {
     const raw = searchParams.get("sales");
-    if (!raw) return { ventes: [], message: "Aucune vente correspondante trouvée" };
+    if (!raw) return { ventes: [], message: "" };
     try {
       return { ventes: decodeSalesParam(raw), message: "" };
     } catch {
       return { ventes: [], message: "Erreur lors du décodage des données de vente" };
     }
   }, [searchParams]);
+
+  const fieldLabel = FIELDS.find(([key]) => key === field)[1];
 
   // Filtrage mémoïsé
   const filteredVentes = useMemo(() => {
@@ -80,90 +131,49 @@ const SearchClient = () => {
     });
   }, [q, field, ventes]);
 
-  return (
-    <div style={{ backgroundColor: "#071013" }} className="p-6 min-h-screen text-white">
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => router.back()}
-          className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition"
-        >
-          Retour
-        </button>
-
-        {/* Barre de recherche */}
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={`Rechercher par ${field.toLowerCase()}`}
-          className="flex-1 px-3 py-2 rounded-lg bg-gray-800 placeholder-gray-400 outline-none border border-gray-700 focus:border-teal-400"
-        />
-
-        {/* Sélecteur de champ */}
-        <select
-          value={field}
-          onChange={(e) => setField(e.target.value)}
-          className="px-3 py-2 rounded-lg bg-gray-800 text-white border border-gray-700 focus:border-teal-400"
-        >
-          <option value="NOM DU CLIENT">Nom</option>
-          <option value="TELEPHONE">Téléphone</option>
-          <option value="ADRESSE DU CLIENT">Adresse</option>
-          <option value="DESIGNATION">Désignation</option>
-          <option value="VILLE">Ville</option>
-        </select>
-      </div>
-
-      <div className="mt-3 text-sm text-gray-300">
-        {message ? (
-          <span className="text-red-400">{message}</span>
-        ) : (
-          <span>
-            Résultats : <strong>{filteredVentes.length}</strong> / {ventes.length}
-          </span>
-        )}
-      </div>
-
-      <div className="flex-1 mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredVentes.map((vente, index) => {
-          const isAnnule = normalizeString(get(vente, "ETAT", "")) === "annule";
-          return (
-            <div
-              key={get(vente, "_id", null) ?? index}
-              style={{
-                backgroundColor: isAnnule ? "#ff334e" : "#61D1B7",
-                animation: isAnnule ? "blink 1s infinite" : "none",
-              }}
-              className="p-6 rounded-lg shadow-lg text-gray-900"
-            >
-              <p><strong>Date de Vente:</strong> {fmtDate(get(vente, "DATE DE VENTE"))}</p>
-              <p><strong>Civilité:</strong> {get(vente, "CIVILITE")}</p>
-              <p><strong>Nom du Client:</strong> {get(vente, "NOM DU CLIENT")}</p>
-              <p><strong>Prénom:</strong> {get(vente, "prenom")}</p>
-              <p><strong>Numéro BC:</strong> {get(vente, "NUMERO BC")}</p>
-              <p><strong>Adresse du Client:</strong> {get(vente, "ADRESSE DU CLIENT")}</p>
-              <p><strong>Ville:</strong> {get(vente, "VILLE")}</p>
-              <p><strong>Code Postal:</strong> {get(vente, "CP")}</p>
-              <p><strong>Téléphone:</strong> {get(vente, "TELEPHONE")}</p>
-              <p><strong>Vendeur:</strong> {get(vente, "VENDEUR")}</p>
-              <p><strong>Désignation:</strong> {get(vente, "DESIGNATION")}</p>
-              <p><strong>Taux TVA:</strong> {get(vente, "TAUX TVA")}</p>
-              <p><strong>Montant TTC:</strong> {fmtMoney(get(vente, "MONTANT TTC "))}</p>
-              <p><strong>Montant HT:</strong> {fmtMoney(get(vente, "MONTANT HT"))}</p>
-              <p><strong>Montant Annulé:</strong> {fmtMoney(get(vente, "MONTANT ANNULE"))}</p>
-              <p><strong>CA Mensuel:</strong> {fmtMoney(get(vente, "CA MENSUEL"))}</p>
-              <p><strong>État:</strong> {get(vente, "ETAT")}</p>
-            </div>
-          );
-        })}
-      </div>
-
-      <style jsx>{`
-        @keyframes blink {
-          0% { opacity: 1; }
-          50% { opacity: 0.5; }
-          100% { opacity: 1; }
-        }
-      `}</style>
+  let body;
+  if (message) body = <ErrorNote>{message}</ErrorNote>;
+  else if (!ventes.length) body = <Card><Empty title="Aucune vente correspondante trouvée" /></Card>;
+  else if (!filteredVentes.length) body = <Card><Empty title="Aucune fiche trouvée">Modifiez la recherche ou le champ choisi.</Empty></Card>;
+  else body = (
+    <div className="adat-grid two" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(360px, 100%), 1fr))" }}>
+      {filteredVentes.map((vente, index) => (
+        <ClientCard key={get(vente, "_id", null) ?? index} vente={vente} />
+      ))}
     </div>
+  );
+
+  return (
+    <Page
+      title="Fiches clients"
+      back
+      width={ventes.length > 1 ? undefined : "narrow"}
+      sub={!ventes.length ? undefined : `Résultats : ${filteredVentes.length} / ${ventes.length}`}
+    >
+      <div className="adat-stack">
+        <Card>
+          <div className="flex flex-wrap gap-2">
+            <SearchInput
+              style={{ flex: "1 1 240px" }}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={`Rechercher par ${fieldLabel.toLowerCase()}`}
+              aria-label={`Rechercher par ${fieldLabel.toLowerCase()}`}
+            />
+            <select
+              value={field}
+              onChange={(e) => setField(e.target.value)}
+              className="adat-inp"
+              style={{ flex: "0 1 170px" }}
+              aria-label="Champ de recherche"
+            >
+              {FIELDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </div>
+        </Card>
+        {body}
+      </div>
+    </Page>
   );
 };
 

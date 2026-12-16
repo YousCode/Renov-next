@@ -3,13 +3,15 @@
 // Bureau ADAT de Renov Habitat : applis à gauche, horloge au centre, widgets à droite.
 // Données lues sur la route existante GET /api/ventes?month=&year= (aucune modification du back).
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import MenuBar from "./MenuBar";
 import { AppIcon } from "./icons";
-import { PRESET, appPath, visibleApps } from "./preset";
-import { openPalette } from "./events";
+import { appPath, visibleApps } from "./preset";
+import { isEmbedded, openPalette } from "./events";
+import { DeskMenuItems, placeItems, useDesk } from "./desk";
+import { AppLink, useOpen } from "./wins";
+import Windows from "./Windows";
+import { putPhoto } from "./wallpaper";
 
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const eur = (n) => (Math.round(+n || 0)).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -38,15 +40,68 @@ function useMonthSales(year, month) {
   return { ...state, loading: state.key !== key };
 }
 
-function CalendarWidget({ view, setView, byDay, todayKey }) {
-  const router = useRouter();
+// Déplacer icônes, widgets et horloge. Au premier déplacement d'un groupe, les autres éléments du groupe
+// sont figés là où ils sont : rien ne saute, seul l'élément tiré bouge.
+function useDeskDrag(uid) {
+  return (e) => {
+    if (e.button !== 0 || window.innerWidth <= 760) return;
+    const el = e.target.closest("[data-drag]");
+    if (!el || e.target.closest("input, select, textarea")) return;
+    const sx = e.clientX, sy = e.clientY;
+    const start = el.getBoundingClientRect();
+    let moving = false;
+    const onMove = (ev) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!moving) {
+        if (Math.hypot(dx, dy) < 5) return;
+        moving = true;
+        el.classList.add("dragging");
+        document.body.classList.add("adat-moving");
+      }
+      el.style.transform = `translate(${dx}px, ${dy}px)${el.classList.contains("adat-hello") && !el.classList.contains("free-item") ? " translateX(-50%)" : ""}`;
+    };
+    const stop = (ev) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      if (!moving) return;
+      // Le relâchement ne doit pas ouvrir l'appli qu'on vient de déplacer.
+      const swallow = (c) => { c.preventDefault(); c.stopPropagation(); };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+      const [group] = el.dataset.drag.split(":");
+      const snap = (v) => Math.round(v / 8) * 8;
+      const pos = {};
+      document.querySelectorAll(`[data-drag^="${group}:"]`).forEach((o) => {
+        if (o === el) return;
+        const r = o.getBoundingClientRect();
+        pos[o.dataset.drag] = [Math.round(r.left), Math.round(r.top)];
+      });
+      const x = start.left + ev.clientX - sx, y = start.top + ev.clientY - sy;
+      pos[el.dataset.drag] = [
+        Math.max(0, Math.min(window.innerWidth - start.width, snap(x))),
+        Math.max(34, Math.min(window.innerHeight - 120, snap(y))),
+      ];
+      el.classList.remove("dragging");
+      document.body.classList.remove("adat-moving");
+      el.style.transform = "";
+      if (ev.type === "pointerup") placeItems(uid, pos);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  };
+}
+
+function CalendarWidget({ view, setView, byDay, todayKey, drag }) {
+  const open = useOpen();
   const first = new Date(Date.UTC(view.y, view.m, 1));
   const days = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
   const offset = (first.getUTCDay() + 6) % 7; // semaine qui commence le lundi
   const label = first.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
   const shift = (n) => setView(({ y, m }) => { const d = new Date(Date.UTC(y, m + n, 1)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; });
   return (
-    <section className="adat-wg" aria-label="Calendrier du planning">
+    <section {...drag} aria-label="Calendrier du planning">
       <header>
         <span className="adat-mon">{label}</span>
         <span style={{ display: "flex", gap: 4 }}>
@@ -65,7 +120,7 @@ function CalendarWidget({ view, setView, byDay, todayKey }) {
             <button
               key={k}
               className={`adat-cd${k === todayKey ? " today" : ""}`}
-              onClick={() => router.push(`/dates/${k}`)}
+              onClick={() => open(`/dates/${k}`)}
               aria-label={`Planning du ${i + 1}${n ? `, ${n} rendez-vous` : ""}`}
               title={n ? `${n} rendez-vous` : "Ouvrir le planning"}
             >
@@ -80,9 +135,36 @@ function CalendarWidget({ view, setView, byDay, todayKey }) {
 }
 
 export default function Desktop() {
-  const router = useRouter();
+  // Dans une fenêtre, « revenir au bureau » ferme la fenêtre : ne pas dessiner un bureau dans le bureau.
+  const [embedded] = useState(isEmbedded);
+  return embedded ? null : <Desk />;
+}
+
+function Desk() {
+  const open = useOpen();
+  const [ctx, setCtx] = useState(null);
   const user = useSelector((s) => s.Auth?.user ?? null);
   const isAdmin = user?.role === "admin";
+  const uid = user?._id;
+  const desk = useDesk(uid);
+  const onDrag = useDeskDrag(uid);
+  // Attributs d'un élément déplaçable : sa clé, et sa position si elle a été choisie.
+  const drag = (key, className) => {
+    const p = desk.pos[key];
+    return { "data-drag": key, className: `${className}${p ? " free-item" : ""}`, style: p ? { "--x": `${p[0]}px`, "--y": `${p[1]}px` } : undefined };
+  };
+  const free = (group) => (Object.keys(desk.pos).some((k) => k.startsWith(group + ":")) ? " free" : "");
+  const shown = (id) => !desk.hidden.includes(id);
+
+  useEffect(() => {
+    if (!ctx) return;
+    const onDown = (e) => { if (!e.target.closest?.(".adat-menu")) setCtx(null); };
+    const onKey = (e) => e.key === "Escape" && setCtx(null);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [ctx]);
+
   const now = useNow(1000);
   const [view, setView] = useState(() => { const d = new Date(); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; });
   const { sales, loading, error } = useMonthSales(view.y, view.m);
@@ -117,8 +199,18 @@ export default function Desktop() {
     <>
       <MenuBar fixed />
       <main className="adat">
-        <div className="adat-desk" style={{ backgroundImage: `url('${PRESET.wallpaper}')` }}>
-          <div className="adat-hello">
+        <div
+          className="adat-desk"
+          onPointerDown={onDrag}
+          onDragStart={(e) => e.preventDefault()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) putPhoto(uid, f); }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setCtx({ x: Math.min(e.clientX, window.innerWidth - 262), y: Math.min(e.clientY, window.innerHeight - 340) });
+          }}
+        >
+          {shown("clock") && <div {...drag("clock:hello", "adat-hello")}>
             <div className="tm" suppressHydrationWarning>
               {now ? now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : " "}
             </div>
@@ -126,26 +218,26 @@ export default function Desktop() {
               {now ? now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : " "}
             </div>
             <div className="hi">{user?.name ? `Bonjour ${user.name}` : "Bienvenue"}</div>
-          </div>
+          </div>}
 
-          <nav className="adat-icons" aria-label="Applis">
+          <nav className={`adat-icons${free("icon")}`} aria-label="Applis">
             {apps.map((a) => (
-              <Link key={a.id} href={appPath(a)} className="adat-icon">
+              <AppLink key={a.id} href={appPath(a)} {...drag(`icon:${a.id}`, "adat-icon")}>
                 <AppIcon app={a} />
                 <span className="lb">{a.t}</span>
-              </Link>
+              </AppLink>
             ))}
-            <button className="adat-icon" onClick={() => openPalette()}>
+            <button {...drag("icon:search", "adat-icon")} onClick={() => openPalette()}>
               <AppIcon app={{ c: "#1d1d1f", icon: "search" }} />
               <span className="lb">Rechercher</span>
             </button>
           </nav>
 
-          <aside className="adat-wcol" aria-label="Widgets">
-            <section className="adat-wg" aria-label="Planning du jour">
+          <aside className={`adat-wcol${free("widget")}`} aria-label="Widgets">
+            {shown("day") && <section {...drag("widget:day", "adat-wg")} aria-label="Planning du jour">
               <header>
                 <h3>Planning · aujourd’hui</h3>
-                <Link className="adat-ib" href={`/dates/${todayKey}`}>Ouvrir</Link>
+                <AppLink className="adat-ib" href={`/dates/${todayKey}`}>Ouvrir</AppLink>
               </header>
               {!isCurrentMonth ? (
                 <p className="mute">Revenez au mois en cours pour voir la journée.</p>
@@ -157,7 +249,7 @@ export default function Desktop() {
                 <p className="mute">Aucun rendez-vous aujourd’hui.</p>
               ) : (
                 today.slice(0, 6).map((s) => (
-                  <button key={s._id} className="adat-wev" onClick={() => router.push(`/file/details/${s._id}`)}>
+                  <button key={s._id} className="adat-wev" onClick={() => open(`/file/details/${s._id}`)}>
                     <span className="h">{hour(s["DATE DE VENTE"])}</span>
                     <span className={`br${isCancelled(s) ? " x" : ""}`} />
                     <span style={{ minWidth: 0 }}>
@@ -168,14 +260,14 @@ export default function Desktop() {
                 ))
               )}
               {isCurrentMonth && today.length > 6 && <p className="mute">+ {today.length - 6} autres rendez-vous</p>}
-            </section>
+            </section>}
 
-            <CalendarWidget view={view} setView={setView} byDay={byDay} todayKey={todayKey} />
+            {shown("cal") && <CalendarWidget view={view} setView={setView} byDay={byDay} todayKey={todayKey} drag={drag("widget:cal", "adat-wg")} />}
 
-            <section className="adat-wg" aria-label={`Chiffre d'affaires de ${monthLabel}`}>
+            {shown("month") && <section {...drag("widget:month", "adat-wg")} aria-label={`Chiffre d'affaires de ${monthLabel}`}>
               <header>
                 <h3 style={{ textTransform: "capitalize" }}>{monthLabel} · ventes</h3>
-                <Link className="adat-ib" href="/statistics">Stats</Link>
+                <AppLink className="adat-ib" href="/statistics">Stats</AppLink>
               </header>
               <div className="big">{loading ? "…" : eur(month.ttc)}</div>
               <div className="row"><small>Ventes</small><b>{loading ? "…" : month.count}</b></div>
@@ -192,9 +284,15 @@ export default function Desktop() {
                   ))}
                 </div>
               )}
-            </section>
+            </section>}
           </aside>
         </div>
+        <Windows />
+        {ctx && (
+          <div className="adat-menu" role="menu" aria-label="Bureau" style={{ left: ctx.x, top: ctx.y }}>
+            <DeskMenuItems uid={uid} onDone={() => setCtx(null)} />
+          </div>
+        )}
       </main>
     </>
   );

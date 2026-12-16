@@ -34,7 +34,7 @@
 .adat-mb {
   position: relative; height: 30px;
   display: flex; align-items: center; gap: 2px; padding: 0 8px; font-size: 13px;
-  background: var(--ax-glass); backdrop-filter: var(--ax-blur); -webkit-backdrop-filter: var(--ax-blur);
+  background: var(--ax-glass); -webkit-backdrop-filter: var(--ax-blur); backdrop-filter: var(--ax-blur);
   border-bottom: .5px solid var(--ax-line);
 }
 .adat-mbwrap { position: sticky; top: 0; z-index: 9000; }
@@ -57,7 +57,7 @@
 }
 .adat-menu {
   position: fixed; top: 32px; min-width: 250px; z-index: 9100; padding: 5px;
-  background: var(--ax-glass2); backdrop-filter: var(--ax-blur); -webkit-backdrop-filter: var(--ax-blur);
+  background: var(--ax-glass2); -webkit-backdrop-filter: var(--ax-blur); backdrop-filter: var(--ax-blur);
   border: .5px solid var(--ax-line); border-radius: 12px; font-size: 13px;
 }
 .adat-menu button, .adat-menu a {
@@ -85,7 +85,7 @@
 /* ----- Bureau ----- */
 .adat-desk {
   position: fixed; inset: 0; overflow: hidden;
-  background-size: cover; background-position: center;
+  background-color: #3b4641; background-image: var(--adat-wall, none); background-size: cover; background-position: center; transition: background-image .45s;
 }
 .adat-desk::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -113,6 +113,7 @@
   position: absolute; left: 50%; top: 18%; transform: translateX(-50%); text-align: center; color: #fff;
   text-shadow: 0 1px 12px rgba(0, 0, 0, .45); pointer-events: none; width: min(560px, 60vw);
 }
+.adat-hello::before { content: ""; position: absolute; inset: -60px 40px; z-index: -1; background: radial-gradient(closest-side, rgba(0, 0, 0, .34), rgba(0, 0, 0, 0)); }
 .adat-hello .tm { font-size: 76px; font-weight: 200; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .adat-hello .dt { font-size: 17px; margin-top: 8px; text-transform: capitalize; opacity: .92; }
 .adat-hello .hi { font-size: 22px; font-weight: 600; margin-top: 18px; }
@@ -123,7 +124,7 @@
   display: flex; flex-direction: column; gap: 12px; overflow: auto; scrollbar-width: none;
 }
 .adat-wg {
-  background: var(--ax-glass); backdrop-filter: var(--ax-blur); -webkit-backdrop-filter: var(--ax-blur);
+  background: var(--ax-glass); -webkit-backdrop-filter: var(--ax-blur); backdrop-filter: var(--ax-blur);
   border: .5px solid var(--ax-line); border-radius: 22px; padding: 16px; flex: none;
 }
 .adat-wg header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
@@ -167,7 +168,7 @@
 .adat-dock {
   position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 8000;
   display: flex; gap: 8px; padding: 7px 9px; max-width: calc(100vw - 40px); overflow-x: auto;
-  background: var(--ax-glass); backdrop-filter: var(--ax-blur); -webkit-backdrop-filter: var(--ax-blur);
+  background: var(--ax-glass); -webkit-backdrop-filter: var(--ax-blur); backdrop-filter: var(--ax-blur);
   border: .5px solid var(--ax-line); border-radius: 22px;
   transition: transform .25s cubic-bezier(.2, .8, .2, 1), opacity .2s;
 }
@@ -188,7 +189,7 @@
 .adat-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .14); z-index: 9500; display: grid; place-items: start center; padding-top: 14vh; }
 .adat-pal {
   width: min(600px, 92vw); overflow: hidden; border-radius: 16px;
-  background: var(--ax-glass2); backdrop-filter: var(--ax-blur); -webkit-backdrop-filter: var(--ax-blur); border: .5px solid var(--ax-line);
+  background: var(--ax-glass2); -webkit-backdrop-filter: var(--ax-blur); backdrop-filter: var(--ax-blur); border: .5px solid var(--ax-line);
 }
 .adat-pal input { width: 100%; border: 0; background: none; padding: 16px 18px; font-size: 17px; border-bottom: .5px solid var(--ax-line); outline: none; color: inherit; }
 .adat-pal ul { list-style: none; margin: 0; padding: 6px; max-height: 52vh; overflow: auto; }
@@ -205,7 +206,7 @@
 
 /* ----- Écran de connexion (écran verrouillé ADAT) ----- */
 .adat-lock { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background-size: cover; background-position: center; }
-.adat-lock::before { content: ""; position: absolute; inset: 0; backdrop-filter: blur(30px) saturate(160%); -webkit-backdrop-filter: blur(30px) saturate(160%); background: light-dark(rgba(255, 255, 255, .3), rgba(0, 0, 0, .4)); }
+.adat-lock::before { content: ""; position: absolute; inset: 0; -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%); background: light-dark(rgba(255, 255, 255, .3), rgba(0, 0, 0, .4)); }
 .adat-lockin { position: relative; display: grid; justify-items: center; gap: 12px; text-align: center; width: min(340px, 100%); }
 .adat-lock .lt { font-size: 64px; font-weight: 300; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .adat-lock .ld { color: var(--ax-ink2); margin-top: -4px; text-transform: capitalize; }

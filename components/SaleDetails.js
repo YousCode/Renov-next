@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import {
   Page, Text, View, Document, StyleSheet, Image, Font,
 } from "@react-pdf/renderer";
+import { Page as Screen, Card, Loading } from "@/components/adat/ui";
 
 const PDFViewer = dynamic(
   () => import("@react-pdf/renderer").then(m => m.PDFViewer),
@@ -185,20 +186,21 @@ const SaleDetails = () => {
   }, [id]);
 
   if (!sale) return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-900">
-      <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"/>
-    </main>
+    <Screen title="Fiche de pose" back>
+      <Loading />
+    </Screen>
   );
 
+  const client = [sale["CIVILITE"], sale["NOM DU CLIENT"], sale["prenom"]].filter(Boolean).join(" ");
+
   return (
-    <main className="flex min-h-screen flex-col items-center gap-4 p-4 bg-gray-900">
-      <p className="text-white font-semibold">Fiche de Pose</p>
-      <div className="w-full h-[1650px]">
-        <PDFViewer style={{ inlineSize:"100%", blockSize:"100%" }}>
+    <Screen title="Fiche de pose" sub={client} back>
+      <Card flush style={{ height: "calc(100vh - var(--ax-top) - 130px)", minHeight: 420 }}>
+        <PDFViewer style={{ display: "block", inlineSize: "100%", blockSize: "100%", border: "none" }}>
           <MyDocument sale={sale} />
         </PDFViewer>
-      </div>
-    </main>
+      </Card>
+    </Screen>
   );
 };
 

@@ -10,8 +10,8 @@ import React, {
 import { useRouter, useParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Swal from "sweetalert2";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
+import { Page, Button, ErrorNote } from "@/components/adat/ui";
+import { useCopiedSale } from "@/components/adat/clip";
 
 // 1) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // 1.1) Helpers / Fonctions utilitaires externes
@@ -98,44 +98,26 @@ function useSales(dateFilter) {
 const COLS = ["Heure","Nom","Tel","Ville","Vtc","Travaux","Résultat","Actions"];
 const COL_WIDTHS = [50, 120, 80, 80, 60, 100, 70, 60];
 
-function PlanningLoader({ formattedDate, router }) {
-  return (
-    <div className="p-6 font-garamond">
-      <div className="flex justify-between items-center mb-4">
-        <button
-          onClick={() => router.back()}
-          className="px-4 py-2 bg-gray-700 text-white rounded-lg"
-        >
-          Retour
-        </button>
-        <h2 className="text-2xl text-black font-bold">{formattedDate}</h2>
-      </div>
+const ETAT_TONE = { DV: "ok", DNV: "bad", ND: "bad", "EN ATTENTE": "wait" };
 
-      <div className="overflow-x-auto mb-4">
-        <table className="min-w-full border border-black" style={{ backgroundColor: "#FFFACD" }}>
-          <thead style={{ backgroundColor: "#FFFACD" }}>
-            <tr>
-              {COLS.map(h => (
-                <th key={h} className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody style={{ backgroundColor: "#FFFACD" }} className="divide-y divide-gray-200">
+const PlanHead = () => (
+  <thead>
+    <tr>{COLS.map((h) => <th key={h}>{h}</th>)}</tr>
+  </thead>
+);
+
+function PlanningLoader() {
+  return (
+    <div className="adat-card adat-plan" aria-busy="true">
+      <div className="adat-tblwrap">
+        <table>
+          <PlanHead />
+          <tbody>
             {Array.from({ length: 15 }).map((_, i) => (
               <tr key={i}>
                 {COL_WIDTHS.map((w, j) => (
-                  <td key={j} className="border border-black px-2 py-1">
-                    <div
-                      className="h-4 rounded animate-pulse"
-                      style={{
-                        width: w,
-                        backgroundColor: "#e8e0a0",
-                        opacity: Math.max(0.2, 1 - i * 0.05),
-                        animationDelay: `${i * 40 + j * 15}ms`,
-                      }}
-                    />
+                  <td key={j}>
+                    <span className="adat-sk" style={{ width: w, height: 14, animationDelay: `${i * 40 + j * 15}ms` }} />
                   </td>
                 ))}
               </tr>
@@ -188,12 +170,12 @@ function SalesTable({
     const isEditing = editingId === sale._id;
 
     return (
-      <tr key={sale._id || index} className="hover:bg-[#fdf6b8] transition-colors">
+      <tr key={sale._id || index} className={isEditing ? "rdv edit" : "rdv"}>
         {/* Colonne Heure */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
+        <td className="h">
           {isEditing ? (
             <input
-              className="border text-black p-2 rounded-md w-full"
+              className="adat-inp"
               type="time"
               value={saleTime}
               onChange={(e) => handleInputChange(e, index, "DATE DE VENTE", e.target.value)}
@@ -205,11 +187,11 @@ function SalesTable({
         </td>
 
         {/* Nom du client */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
+        <td>
           {isEditing ? (
             <input
               ref={clientNameRef}
-              className="border p-2 rounded-md w-full"
+              className="adat-inp"
               type="text"
               name="clientName"
               value={sale["NOM DU CLIENT"] || ""}
@@ -222,11 +204,11 @@ function SalesTable({
         </td>
 
         {/* Téléphone */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
+        <td>
           {isEditing ? (
             <input
               ref={phoneNumberRef}
-              className="border p-2 rounded-md w-full"
+              className="adat-inp"
               type="text"
               name="TELEPHONE"
               value={formatPhoneNumber(sale["TELEPHONE"] || "")}
@@ -239,11 +221,11 @@ function SalesTable({
         </td>
 
         {/* Ville */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
+        <td>
           {isEditing ? (
             <input
               ref={addressRef}
-              className="border p-2 rounded-md w-full"
+              className="adat-inp"
               type="text"
               name="VILLE"
               value={sale["VILLE"] || ""}
@@ -256,11 +238,11 @@ function SalesTable({
         </td>
 
         {/* Vendeur */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
+        <td>
           {isEditing ? (
             <input
               ref={orderNumberRef}
-              className="border p-2 rounded-md w-full"
+              className="adat-inp"
               type="text"
               name="VENDEUR"
               value={sale["VENDEUR"] || ""}
@@ -273,11 +255,11 @@ function SalesTable({
         </td>
 
         {/* Travaux */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
+        <td>
           {isEditing ? (
             <input
               ref={workDescriptionRef}
-              className="border p-2 rounded-md w-full"
+              className="adat-inp"
               type="text"
               name="DESIGNATION"
               value={sale["DESIGNATION"] || ""}
@@ -290,11 +272,11 @@ function SalesTable({
         </td>
 
         {/* ETAT / Résultat */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
+        <td>
           {isEditing ? (
             <input
               ref={statusRef}
-              className="border p-2 text-black rounded-md w-full"
+              className="adat-inp"
               type="text"
               name="ETAT"
               value={sale["ETAT"] || ""}
@@ -302,7 +284,7 @@ function SalesTable({
               list="status-options"
             />
           ) : (
-            sale["ETAT"] || ""
+            sale["ETAT"] && <span className={`adat-etat ${ETAT_TONE[sale["ETAT"].trim()] || ""}`}>{sale["ETAT"]}</span>
           )}
           {/* Datalist en mode édition seulement */}
           {isEditing && (
@@ -316,22 +298,16 @@ function SalesTable({
         </td>
 
         {/* Actions */}
-        <td className="border border-black px-2 py-1 whitespace-nowrap">
-          <div className="flex space-x-2">
-            <button
+        <td>
+          <div style={{ display: "flex", gap: 6 }}>
+            <Button
+              size="sm"
+              variant={isEditing ? "pri" : undefined}
+              icon={isEditing ? "check" : "edit"}
+              label={isEditing ? "Enregistrer" : "Modifier"}
               onClick={() => handleEditSaveClick(sale["_id"])}
-              className={`bg-${isEditing ? "green" : "blue"}-500 text-white p-2 rounded-md`}
-              title={isEditing ? "Save" : "Edit"}
-            >
-              <FontAwesomeIcon icon={faEdit} />
-            </button>
-            <button
-              onClick={() => handleDeleteSale(sale["_id"])}
-              className="bg-red-500 text-white p-2 rounded-md"
-              title="Delete"
-            >
-              <FontAwesomeIcon icon={faTrash} />
-            </button>
+            />
+            <Button size="sm" variant="dng" icon="trash" label="Supprimer" onClick={() => handleDeleteSale(sale["_id"])} />
           </div>
         </td>
       </tr>
@@ -351,6 +327,7 @@ function AddSaleRow({
   newSale,
   handleInputChange,
   handleAddSale,
+  handlePaste,
   isSearching,
   searchResults,
   handleSelectSale,
@@ -377,11 +354,11 @@ function AddSaleRow({
   };
 
   return (
-    <tr>
-      <td className="border border-black px-2 py-1 whitespace-nowrap">
+    <tr className="add" onPaste={handlePaste}>
+      <td>
         <input
           ref={saleTimeRef}
-          className="border text-black p-2 rounded-md w-full"
+          className="adat-inp"
           type="time"
           name="saleTime"
           value={newSale.saleTime}
@@ -390,24 +367,24 @@ function AddSaleRow({
         />
       </td>
 
-      <td className="border border-black px-2 py-1 whitespace-nowrap relative">
+      <td style={{ position: "relative" }}>
         <input
           ref={clientNameRef}
-          className="border p-2 rounded-md w-full"
+          className="adat-inp"
           type="text"
           name="clientName"
+          placeholder="Nom"
           value={newSale.clientName}
           onChange={(e) => handleInputChange(e, -1, "clientName", e.target.value)}
           onKeyDown={(e) => handleKeyPress(e, phoneNumberRef)}
           required
         />
-        {isSearching && <div>Searching...</div>}
+        {isSearching && <div className="adat-mute" style={{ fontSize: 12 }}>Recherche…</div>}
         {searchResults.length > 0 && (
-          <ul className="absolute bg-white shadow-lg mt-1 max-h-60 overflow-auto z-10">
+          <ul className="adat-sugg">
             {searchResults.map((sale, idx) => (
               <li
                 key={idx}
-                className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-200"
                 onMouseDown={(event) => handleSelectSale(sale, event)}
               >
                 {sale["NOM DU CLIENT"]} - {sale["TELEPHONE"]}
@@ -417,12 +394,13 @@ function AddSaleRow({
         )}
       </td>
 
-      <td className="border border-black px-2 py-1 whitespace-nowrap">
+      <td>
         <input
           ref={phoneNumberRef}
-          className="border text-black p-2 rounded-md w-full"
+          className="adat-inp"
           type="text"
           name="phoneNumber"
+          placeholder="Téléphone"
           value={formatPhoneNumber(newSale.phoneNumber)}
           onChange={(e) => handleInputChange(e, -1, "phoneNumber", e.target.value)}
           onKeyDown={(e) => handleKeyPress(e, addressRef)}
@@ -430,12 +408,13 @@ function AddSaleRow({
         />
       </td>
 
-      <td className="border border-black px-2 py-1 whitespace-nowrap">
+      <td>
         <input
           ref={addressRef}
-          className="border p-2 rounded-md w-full"
+          className="adat-inp"
           type="text"
           name="address"
+          placeholder="Ville"
           value={newSale.address}
           onChange={(e) => handleInputChange(e, -1, "address", e.target.value)}
           onKeyDown={(e) => handleKeyPress(e, orderNumberRef)}
@@ -449,12 +428,13 @@ function AddSaleRow({
         </datalist>
       </td>
 
-      <td className="border border-black px-2 py-1 whitespace-nowrap">
+      <td>
         <input
           ref={orderNumberRef}
-          className="border p-2 rounded-md w-full"
+          className="adat-inp"
           type="text"
           name="orderNumber"
+          placeholder="Vendeur"
           value={newSale.orderNumber}
           onChange={(e) => handleInputChange(e, -1, "orderNumber", e.target.value)}
           onKeyDown={(e) => handleKeyPress(e, workDescriptionRef)}
@@ -468,12 +448,13 @@ function AddSaleRow({
         </datalist>
       </td>
 
-      <td className="border border-black px-2 py-1 whitespace-nowrap">
+      <td>
         <input
           ref={workDescriptionRef}
-          className="border p-2 rounded-md w-full"
+          className="adat-inp"
           type="text"
           name="workDescription"
+          placeholder="Travaux"
           value={newSale.workDescription}
           onChange={(e) => handleInputChange(e, -1, "workDescription", e.target.value)}
           onKeyDown={(e) => handleKeyPress(e, statusRef)}
@@ -481,10 +462,10 @@ function AddSaleRow({
         />
       </td>
 
-      <td className="border border-black px-2 py-1 whitespace-nowrap">
+      <td>
         <input
           ref={statusRef}
-          className="border p-2 text-black rounded-md w-full"
+          className="adat-inp"
           type="text"
           name="status"
           value={newSale.status}
@@ -500,14 +481,8 @@ function AddSaleRow({
         </datalist>
       </td>
 
-      <td className="border border-black px-2 py-1 whitespace-nowrap">
-        <button
-          onClick={handleAddSale}
-          className="bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition duration-300"
-          type="button"
-        >
-          Ajouter
-        </button>
+      <td>
+        <Button size="sm" variant="pri" icon="plus" onClick={handleAddSale}>Ajouter</Button>
       </td>
     </tr>
   );
@@ -544,6 +519,7 @@ export default function DateDetails() {
     montantHT: "",
     status: "EN ATTENTE",
     saleTime: "",
+    client: null, // fiche du client reprise d'une vente collée
   };
   const [newSale, setNewSale] = useState(defaultNewSale);
 
@@ -626,7 +602,7 @@ export default function DateDetails() {
     if (index === -1) {
       // Mettez en majuscules si nécessaire
       if (field === "clientName") {
-        setNewSale((prev) => ({ ...prev, [field]: value.toUpperCase() }));
+        setNewSale((prev) => ({ ...prev, [field]: value.toUpperCase(), client: null }));
         performSearch(value); // auto-complétion si on tape le nom
         // S'il existe déjà un client du même nom, on pré-remplit
         const matchingSale = sales.find(
@@ -676,11 +652,35 @@ export default function DateDetails() {
     setNewSale((prev) => ({
       ...prev,
       clientName: sale["NOM DU CLIENT"].toUpperCase(),
+      client: null,
       phoneNumber: sale["TELEPHONE"] || "",
       orderNumber: sale["VENDEUR"] || "",
       address: sale["VILLE"] || "",
     }));
     setSearchResults([]);
+  }
+
+  // Coller une ligne copiée dans « Toutes les ventes » : client et travaux, sans les montants
+  // (ils seraient comptés deux fois dans le chiffre d'affaires)
+  const copied = useCopiedSale();
+  function pasteSale() {
+    const { sale } = copied;
+    const keep = ["CIVILITE", "prenom", "ADRESSE DU CLIENT", "CODE INTERP etage", "CP"];
+    setNewSale((prev) => ({
+      ...prev,
+      clientName: (sale["NOM DU CLIENT"] || "").toUpperCase(),
+      phoneNumber: String(sale["TELEPHONE"] || ""),
+      address: sale["VILLE"] || "",
+      orderNumber: sale["VENDEUR"] || "",
+      workDescription: sale["DESIGNATION"] || "",
+      client: Object.fromEntries(keep.filter((k) => sale[k]).map((k) => [k, sale[k]])),
+    }));
+    setSearchResults([]);
+  }
+  function handlePaste(event) {
+    if (!copied?.matches(event.clipboardData.getData("text/plain"))) return;
+    event.preventDefault();
+    pasteSale();
   }
 
   // 3.4) Ajout d'une nouvelle vente
@@ -696,6 +696,7 @@ export default function DateDetails() {
     const numeroBC = generateUniqueBCNumber(existingBCNumbers);
 
     const newSaleEntry = {
+      ...newSale.client,
       "DATE DE VENTE": saleDate.toISOString(),
       "NOM DU CLIENT": newSale.clientName,
       TELEPHONE: newSale.phoneNumber,
@@ -828,128 +829,76 @@ export default function DateDetails() {
   return (
     <>
       <Navbar />
-
-      <div className="p-6 font-garamond">
-        {/* Bouton retour + navigation de jour + titre */}
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-          <button
-            onClick={() => router.back()}
-            className="px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white rounded-lg transition-colors"
-          >
-            Retour
-          </button>
-
-          <h2 className="text-2xl text-black font-bold flex items-center gap-2">
-            <button
-              onClick={() => router.push(`/dates/${shiftDate(date, -1)}`)}
-              title="Jour précédent"
-              className="px-3 py-1 bg-gray-700 hover:bg-gray-800 text-white rounded-lg text-lg leading-none transition-colors"
-            >
-              ‹
-            </button>
-            <span>{formattedDate}</span>
+      <Page
+        width="full"
+        back
+        title={formattedDate}
+        sub={loading || error ? "Planning" : `${filteredSales.length} rendez-vous`}
+        actions={
+          <>
+            {copied && <Button icon="copy" onClick={pasteSale} title="Remplit la ligne d'ajout avec la vente copiée">Coller {copied.sale["NOM DU CLIENT"]}</Button>}
+            <Button icon="prev" label="Jour précédent" onClick={() => router.push(`/dates/${shiftDate(date, -1)}`)} />
             <input
               type="date"
               value={date}
-              onChange={(e) => router.push(`/dates/${e.target.value}`)}
-              className="border border-gray-400 p-1 rounded-md text-sm bg-white/70 cursor-pointer"
+              onChange={(e) => e.target.value && router.push(`/dates/${e.target.value}`)}
+              className="adat-inp"
+              style={{ width: 150 }}
+              aria-label="Choisir un jour"
             />
-            <button
-              onClick={() => router.push(`/dates/${shiftDate(date, 1)}`)}
-              title="Jour suivant"
-              className="px-3 py-1 bg-gray-700 hover:bg-gray-800 text-white rounded-lg text-lg leading-none transition-colors"
-            >
-              ›
-            </button>
-          </h2>
-        </div>
-
+            <Button icon="next" label="Jour suivant" onClick={() => router.push(`/dates/${shiftDate(date, 1)}`)} />
+          </>
+        }
+      >
         {loading ? (
-          <PlanningLoader formattedDate={formattedDate} router={router} />
+          <PlanningLoader />
         ) : error ? (
-          <p>{error}</p>
+          <ErrorNote>{error}</ErrorNote>
         ) : (
-          <>
-            <div className="overflow-x-auto mb-4">
-              <table
-                className="min-w-full divide-y divide-gray-200 border border-black"
-                style={{ backgroundColor: "#FFFACD" }}
-              >
-                <thead style={{ backgroundColor: "#FFFACD" }}>
-                  <tr>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Heure
-                    </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Nom
-                    </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Tel
-                    </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Ville
-                    </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Vtc
-                    </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Travaux
-                    </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Résultat
-                    </th>
-                    <th className="border border-black px-2 py-1 text-left text-xs font-medium uppercase tracking-wider">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
+          <div className="adat-stack">
+            <div className="adat-card adat-plan">
+              <div className="adat-tblwrap">
+                <table>
+                  <PlanHead />
+                  <tbody>
+                    {/* Lignes existantes (filtrées) */}
+                    <SalesTable
+                      filteredSales={filteredSales}
+                      editingId={editingId}
+                      handleEditSaveClick={handleEditSaveClick}
+                      handleDeleteSale={handleDeleteSale}
+                      handleInputChange={handleInputChange}
+                    />
 
-                <tbody
-                  style={{ backgroundColor: "#FFFACD" }}
-                  className="divide-y divide-gray-200"
-                >
-                  {/* Lignes existantes (filtrées) */}
-                  <SalesTable
-                    filteredSales={filteredSales}
-                    editingId={editingId}
-                    handleEditSaveClick={handleEditSaveClick}
-                    handleDeleteSale={handleDeleteSale}
-                    handleInputChange={handleInputChange}
-                  />
+                    {/* Ligne d'ajout */}
+                    <AddSaleRow
+                      newSale={newSale}
+                      handleInputChange={handleInputChange}
+                      handleAddSale={handleAddSale}
+                      handlePaste={handlePaste}
+                      isSearching={isSearching}
+                      searchResults={searchResults}
+                      handleSelectSale={handleSelectSale}
+                      cities={cities}
+                      vendors={vendors}
+                    />
 
-                  {/* Ligne d'ajout */}
-                  <AddSaleRow
-                    newSale={newSale}
-                    handleInputChange={handleInputChange}
-                    handleAddSale={handleAddSale}
-                    isSearching={isSearching}
-                    searchResults={searchResults}
-                    handleSelectSale={handleSelectSale}
-                    cities={cities}
-                    vendors={vendors}
-                  />
-
-                  {/* Lignes vides */}
-                  {Array.from({ length: emptyRowsCount }).map((_, i) => (
-                    <tr key={`empty-${i}`}>
-                      {Array.from({ length: 7 }).map((_, j) => (
-                        <td
-                          key={j}
-                          className="border border-black px-2 py-1 whitespace-nowrap"
-                        >
-                          &nbsp;
-                        </td>
-                      ))}
-                      <td className="border border-black px-2 py-1 whitespace-nowrap"></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    {/* Lignes vides */}
+                    {Array.from({ length: emptyRowsCount }).map((_, i) => (
+                      <tr key={`empty-${i}`}>
+                        {COLS.map((c) => <td key={c}>&nbsp;</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             {/* Pied de page : validation + total */}
-            <div className="flex flex-wrap justify-between items-center gap-3 mt-4">
-              <button
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <Button
+                variant="pri"
+                icon="check"
                 onClick={() => {
                   Swal.fire({
                     title: "Succès",
@@ -959,27 +908,18 @@ export default function DateDetails() {
                   }).then(() => {
                     router.push("/dashboard");
                   });
-                  // Jouer un son
-                  new Audio("/bell-sound.mp3").play();
                 }}
-                className="bg-blue-500 text-white py-2 px-5 rounded-lg hover:bg-blue-600 active:bg-blue-700 shadow transition duration-300 font-semibold"
               >
-                ✓ Valider le planning
-              </button>
-
-              <div
-                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-black"
-                style={{ backgroundColor: "#FFFACD" }}
-              >
-                <span className="text-lg font-bold" style={{ color: "orange" }}>
-                  Total € :
-                </span>
-                <span className="text-lg font-bold text-black">{totalAmount.toFixed(2)}</span>
+                Valider le planning
+              </Button>
+              <div className="adat-total">
+                <span>Total €</span>
+                <b>{totalAmount.toFixed(2)}</b>
               </div>
             </div>
-          </>
+          </div>
         )}
-      </div>
+      </Page>
     </>
   );
 }

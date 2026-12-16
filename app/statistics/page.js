@@ -1,25 +1,20 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { Doughnut } from "react-chartjs-2";
-import DatePicker from "react-datepicker";
-import confetti from "canvas-confetti";
+import { useState, useEffect, useMemo } from "react";
+import DatePicker, { registerLocale } from "react-datepicker";
+import { fr } from "date-fns/locale/fr";
 import Navbar from "@/components/Navbar";
+import { Page, Card, Kpi, Segmented, SearchInput, Chip, Dialog, Empty, ErrorNote } from "@/components/adat/ui";
 import "react-datepicker/dist/react-datepicker.css";
 
-import {
-  Chart as ChartJS, CategoryScale, LinearScale, BarElement,
-  Title, Tooltip, Legend, ArcElement, Colors,
-} from "chart.js";
-import ChartDataLabels from "chartjs-plugin-datalabels";
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement, Colors, ChartDataLabels);
+registerLocale("fr", fr);
 
 // ─────────────────────────────────────────────────────────────
 // Utils
 // ─────────────────────────────────────────────────────────────
 const norm = (s) => {
   if (s === null || s === undefined || s === "") return "";
-  return String(s).trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return String(s).trim().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 };
 
 const fmtCur = (n, compact = false) => {
@@ -29,12 +24,14 @@ const fmtCur = (n, compact = false) => {
 };
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString("fr-FR") : "";
+const plural = (n, word) => `${n.toLocaleString("fr-FR")} ${word}${n > 1 ? "s" : ""}`;
 
-const COLORS = [
-  "#3B82F6","#10B981","#F59E0B","#EF4444","#8B5CF6",
-  "#EC4899","#14B8A6","#F97316","#6366F1","#84CC16",
-  "#06B6D4","#F43F5E","#A78BFA","#34D399","#FCD34D",
-];
+const MONTHS = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."];
+const PERIODS = [["mois", "Mois"], ["annee", "Année"], ["personnalise", "Personnalisé"]];
+
+// Cinq teintes distinguables (daltonisme compris), le reste est regroupé dans « Autres ».
+const COLORS = ["#4a9a3c", "#2a78d6", "#d98a00", "#8a5cd0", "#d1497a"];
+const OTHERS = "#9a9a9f";
 
 // ─────────────────────────────────────────────────────────────
 // Helpers : filtrage & stats
@@ -43,8 +40,8 @@ function filterByPeriod(sales, filter, selectedDate, startDate, endDate, offset 
   return sales.filter((sale) => {
     const d = new Date(sale["DATE DE VENTE"]);
     if (filter === "mois") {
-      const ref = new Date(selectedDate);
-      ref.setMonth(ref.getMonth() - offset);
+      // partir du 1er : le 31, reculer d'un mois retombait sur le mois en cours
+      const ref = new Date(selectedDate.getFullYear(), selectedDate.getMonth() - offset, 1);
       return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
     }
     if (filter === "annee") {
@@ -89,54 +86,130 @@ function computeStats(sales) {
   }, { sellers: {}, totalTTC: 0, totalCount: 0 });
 }
 
-// ─────────────────────────────────────────────────────────────
-// Skeleton
-// ─────────────────────────────────────────────────────────────
-const Skeleton = () => (
-  <div className="min-h-screen bg-gray-900">
-    <Navbar />
-    <div className="max-w-6xl mx-auto px-4 py-6 space-y-6 animate-pulse">
-      <div className="flex gap-3">{[80,100,130].map((w,i) => <div key={i} className="h-9 rounded-full bg-gray-800" style={{width:w}}/>)}</div>
-      <div className="grid grid-cols-3 gap-4">
-        {[0,1,2].map(i => (
-          <div key={i} className="bg-gray-800 rounded-xl p-5 border border-gray-700/50 space-y-3">
-            <div className="h-3 w-24 bg-gray-700 rounded"/>
-            <div className="h-8 w-32 bg-gray-700 rounded"/>
-            <div className="h-3 w-16 bg-gray-700 rounded"/>
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-gray-800 rounded-xl border border-gray-700/50 h-80 flex items-center justify-center">
-          <div className="w-48 h-48 rounded-full border-[14px] border-gray-700"/>
-        </div>
-        <div className="bg-gray-800 rounded-xl border border-gray-700/50 p-6 space-y-5">
-          {[0,1,2,3,4,5].map(i => (
-            <div key={i} className="space-y-1.5">
-              <div className="flex justify-between"><div className="h-4 w-20 bg-gray-700 rounded"/><div className="h-4 w-24 bg-gray-700 rounded"/></div>
-              <div className="h-1.5 bg-gray-700 rounded-full"/>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  </div>
-);
+// Chiffre d'affaires et nombre de ventes par mois d'une année
+function computeYear(sales, year) {
+  const out = Array.from({ length: 12 }, () => ({ ttc: 0, count: 0 }));
+  sales.forEach((s) => {
+    if (norm(s["ETAT"]) === "annule") return;
+    const d = new Date(s["DATE DE VENTE"]);
+    if (d.getFullYear() !== year) return;
+    out[d.getMonth()].ttc += parseFloat(s["MONTANT TTC"]) || 0;
+    out[d.getMonth()].count += 1;
+  });
+  return out;
+}
+
+// Chiffre d'affaires par prestation : les 6 premières, puis « Autres »
+function computeWorks(sales) {
+  const map = new Map();
+  sales.forEach((s) => {
+    if (norm(s["ETAT"]) === "annule") return;
+    const key = norm(s["DESIGNATION"]);
+    const cur = map.get(key) || { label: key ? String(s["DESIGNATION"]).trim() : "Non renseigné", ttc: 0 };
+    cur.ttc += parseFloat(s["MONTANT TTC"]) || 0;
+    map.set(key, cur);
+  });
+  const all = [...map.values()].filter((w) => w.ttc > 0).sort((a, b) => b.ttc - a.ttc);
+  const rest = all.slice(6).reduce((t, w) => t + w.ttc, 0);
+  return rest > 0 ? [...all.slice(0, 6), { label: "Autres", ttc: rest }] : all;
+}
+
+// Graduation ronde au-dessus du maximum (1, 2 ou 5 × puissance de 10)
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const step = v / 4, pow = 10 ** Math.floor(Math.log10(step));
+  const unit = [1, 2, 2.5, 5, 10].find((u) => u * pow >= step) * pow;
+  return unit * Math.ceil(v / unit);
+}
 
 // ─────────────────────────────────────────────────────────────
-// Trend badge
+// Éléments d'affichage
 // ─────────────────────────────────────────────────────────────
-const Trend = ({ current, previous }) => {
+const Trend = ({ current, previous, suffix = "vs période précédente" }) => {
   if (!previous) return null;
   const delta = previous > 0 ? ((current - previous) / previous) * 100 : 0;
   const up = delta >= 0;
   return (
-    <span className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${up ? "text-emerald-400" : "text-red-400"}`}>
-      {up ? "▲" : "▼"} {Math.abs(delta).toFixed(1)}%
-      <span className="text-gray-500 font-normal">vs période préc.</span>
+    <span>
+      <span className={up ? "adat-up" : "adat-down"}>{up ? "↑" : "↓"} {Math.abs(delta).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</span>
+      {suffix && ` ${suffix}`}
     </span>
   );
 };
+
+function YearChart({ data, year, month, onMonth }) {
+  const top = niceMax(Math.max(...data.map((m) => m.ttc)));
+  const ticks = [0, 0.5, 1];
+  return (
+    <div className="adat-cols">
+      <div className="ticks" aria-hidden="true">
+        {ticks.map((t) => <span key={t} style={{ bottom: `${t * 92}%` }}>{fmtCur(t * top, true)}</span>)}
+      </div>
+      <div className="plot">
+        {ticks.slice(1).map((t) => <i key={t} style={{ bottom: `${t * 92}%` }} />)}
+        {data.map((m, i) => (
+          <button key={i} type="button" className={`col${month === null || month === i ? " on" : ""}`} onClick={() => onMonth(i)}
+            aria-label={`${MONTHS[i]} ${year} : ${fmtCur(m.ttc)}, ${plural(m.count, "vente")}`}>
+            <i style={{ height: `${(m.ttc / top) * 92}%` }} />
+            <span className="adat-tip">{MONTHS[i]} {year}<b>{fmtCur(m.ttc)}</b>{plural(m.count, "vente")}</span>
+          </button>
+        ))}
+      </div>
+      <div className="names" aria-hidden="true">
+        {MONTHS.map((m, i) => <span key={m} className={month === i ? "on" : ""}>{m}</span>)}
+      </div>
+    </div>
+  );
+}
+
+function SellerDonut({ parts, total, onSelect }) {
+  const [hover, setHover] = useState(null);
+  const R = 50, C = 2 * Math.PI * R, GAP = parts.length > 1 ? 2 : 0;
+  const arcs = parts.map((p, i) => ({
+    ...p,
+    len: (p.ttc / total) * C,
+    from: (parts.slice(0, i).reduce((t, q) => t + q.ttc, 0) / total) * C,
+  }));
+  const shown = parts.find((p) => p.name === hover);
+  return (
+    <div className="adat-donut" onPointerLeave={() => setHover(null)}>
+      <div className="rg">
+        <svg viewBox="0 0 120 120" role="img" aria-label="Répartition du chiffre d'affaires par vendeur">
+          {arcs.map((a) => (
+            <circle key={a.name} cx="60" cy="60" r={R} stroke={a.color} opacity={hover && hover !== a.name ? 0.28 : 1}
+              strokeDasharray={`${Math.max(0.6, a.len - GAP)} ${C}`} strokeDashoffset={-a.from}
+              style={{ cursor: a.others ? "default" : "pointer" }}
+              onPointerEnter={() => setHover(a.name)} onClick={() => !a.others && onSelect(a.name)} />
+          ))}
+        </svg>
+        <div className="mid">
+          <b>{fmtCur(shown ? shown.ttc : total, true)}</b>
+          <small>{shown ? shown.name : "Total TTC"}</small>
+        </div>
+      </div>
+      <div className="adat-legend">
+        {parts.map((p) => {
+          const Tag = p.others ? "div" : "button";
+          return (
+            <Tag key={p.name} {...(p.others ? {} : { type: "button", onClick: () => onSelect(p.name) })} onPointerEnter={() => setHover(p.name)}>
+              <i style={{ background: p.color }} />
+              <span>{p.name}</span>
+              <b>{((p.ttc / total) * 100).toFixed(0)} %</b>
+            </Tag>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const Skeleton = () => (
+  <>
+    <div className="adat-grid">{[0, 1, 2, 3].map((i) => <Card key={i}><span className="adat-sk" style={{ height: 12, width: 90 }} /><span className="adat-sk" style={{ height: 30, width: 130, marginTop: 10 }} /><span className="adat-sk" style={{ height: 12, width: 110, marginTop: 12 }} /></Card>)}</div>
+    <Card><span className="adat-sk" style={{ height: 250 }} /></Card>
+    <div className="adat-grid two">{[0, 1].map((i) => <Card key={i}><span className="adat-sk" style={{ height: 180 }} /></Card>)}</div>
+  </>
+);
 
 // ─────────────────────────────────────────────────────────────
 // Composant principal
@@ -162,7 +235,7 @@ export default function StatisticsDashboard() {
       .then(data => {
         const d = data.data || [];
         setSales(d);
-        // Meilleur vendeur global
+        // Meilleur vendeur, toutes périodes confondues
         const totals = d.reduce((acc, s) => {
           if (norm(s["ETAT"]) === "annule") return acc;
           (s["VENDEUR"] || "").split("/").map(norm).filter(Boolean).forEach(n => {
@@ -183,65 +256,23 @@ export default function StatisticsDashboard() {
 
   const current  = useMemo(() => computeStats(currentSales),  [currentSales]);
   const previous = useMemo(() => computeStats(previousSales), [previousSales]);
+  const works    = useMemo(() => computeWorks(currentSales),  [currentSales]);
 
-  // Classement vendeurs (tous, dynamiques)
-  const sortedSellers = useMemo(() =>
-    Object.entries(current.sellers)
-      .sort((a, b) => b[1].ttc - a[1].ttc)
-      .filter(([s]) => !search || s.includes(norm(search))),
-    [current.sellers, search]
-  );
+  const year = (filter === "personnalise" ? endDate || selectedDate : selectedDate).getFullYear();
+  const yearData = useMemo(() => computeYear(sales, year), [sales, year]);
 
-  const totalSellersTTC = useMemo(() =>
-    sortedSellers.reduce((s, [, d]) => s + d.ttc, 0), [sortedSellers]);
+  // Classement vendeurs (tous, dynamiques). La recherche ne filtre que le tableau, pas les totaux.
+  const sellers = useMemo(() => Object.entries(current.sellers).sort((a, b) => b[1].ttc - a[1].ttc), [current.sellers]);
+  const listed = sellers.filter(([s]) => !search || s.includes(norm(search)));
+  const totalSellersTTC = sellers.reduce((s, [, d]) => s + d.ttc, 0);
+  const totalCom = sellers.reduce((s, [, d]) => s + d.com, 0);
+  const restTTC = sellers.slice(COLORS.length).reduce((t, [, d]) => t + d.ttc, 0);
+  const parts = [
+    ...sellers.slice(0, COLORS.length).map(([name, d], i) => ({ name, ttc: d.ttc, color: COLORS[i] })),
+    ...(restTTC > 0 ? [{ name: "Autres", ttc: restTTC, color: OTHERS, others: true }] : []),
+  ].filter((p) => p.ttc > 0);
 
-  // Sélection vendeur
-  const handleSelectSeller = useCallback((seller) => {
-    setSelectedSeller(s => s === seller ? null : seller);
-    if (seller === bestSeller) confetti({ particleCount: 150, spread: 90, origin: { y: 0.5 } });
-  }, [bestSeller]);
-
-  // Chart
-  const chartColors = useMemo(() =>
-    sortedSellers.map(([s], i) =>
-      selectedSeller && selectedSeller !== s
-        ? `${COLORS[i % COLORS.length]}40`
-        : COLORS[i % COLORS.length]
-    ),
-    [sortedSellers, selectedSeller]
-  );
-
-  const chartData = {
-    labels: sortedSellers.map(([s]) => s),
-    datasets: [{
-      data: sortedSellers.map(([, d]) => d.ttc),
-      backgroundColor: chartColors,
-      borderColor: "transparent",
-      hoverOffset: 10,
-    }],
-  };
-
-  const chartOptions = {
-    responsive: true, maintainAspectRatio: false, cutout: "74%",
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        callbacks: {
-          label: (item) => {
-            const d = current.sellers[item.label];
-            return d ? [`${fmtCur(d.ttc)} TTC`, `${fmtCur(d.ht)} HT`, `${Math.round(d.count)} vente${Math.round(d.count) > 1 ? "s" : ""}`] : [];
-          },
-        },
-      },
-      datalabels: { display: false },
-    },
-    animation: { animateScale: true, animateRotate: true, duration: 800 },
-    onClick: (_, elements) => {
-      if (elements[0]) handleSelectSeller(sortedSellers[elements[0].index][0]);
-    },
-  };
-
-  // Ventes du vendeur sélectionné (pour le modal)
+  // Ventes du vendeur sélectionné (pour la fiche)
   const sellerSales = useMemo(() => {
     if (!selectedSeller) return [];
     return currentSales
@@ -250,309 +281,149 @@ export default function StatisticsDashboard() {
       .slice(0, 10);
   }, [selectedSeller, currentSales]);
 
-  // ─── Render ────────────────────────────────────────────────
-  if (loading) return <Skeleton />;
-  if (error) return (
-    <div className="min-h-screen bg-gray-900 flex flex-col">
-      <Navbar />
-      <div className="flex-1 flex items-center justify-center">
-        <p className="text-red-400">{error}</p>
-      </div>
-    </div>
-  );
-
   const avgCurrent  = current.totalCount  > 0 ? current.totalTTC  / current.totalCount  : 0;
   const avgPrevious = previous.totalCount > 0 ? previous.totalTTC / previous.totalCount : 0;
-  const totalCom    = sortedSellers.reduce((s, [, d]) => s + d.com, 0);
 
-  const PERIODS = { mois: "Mois", annee: "Année", personnalise: "Personnalisé" };
+  const periodLabel = filter === "mois"
+    ? selectedDate.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })
+    : filter === "annee" ? `Année ${selectedDate.getFullYear()}` : `Du ${fmtDate(startDate)} au ${fmtDate(endDate)}`;
+
+  const seller = selectedSeller && current.sellers[selectedSeller];
+  const picker = { locale: "fr", className: "adat-inp sm" };
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white">
+    <>
       <Navbar />
-
-      <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-
-        {/* ── Filtre période ── */}
-        <div className="flex flex-wrap items-center gap-2">
-          {Object.entries(PERIODS).map(([key, label]) => (
-            <button key={key} onClick={() => setFilter(key)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
-                filter === key
-                  ? "bg-blue-600 text-white shadow-lg shadow-blue-900/40"
-                  : "bg-gray-800 text-gray-400 hover:bg-gray-700 border border-gray-700"
-              }`}>
-              {label}
-            </button>
-          ))}
-
-          <div className="flex items-center gap-2 ml-1">
+      <Page
+        title="Statistiques"
+        sub={<span style={{ display: "inline-block" }}>{periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1)}</span>}
+        actions={
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, position: "relative", zIndex: 30 }}>
+            <Segmented label="Période" value={filter} onChange={setFilter} options={PERIODS} />
             {filter === "mois" && (
-              <DatePicker selected={selectedDate} onChange={setSelectedDate}
-                dateFormat="MM/yyyy" showMonthYearPicker
-                className="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm w-28 cursor-pointer" />
+              <span style={{ width: 96 }}><DatePicker {...picker} selected={selectedDate} onChange={(d) => d && setSelectedDate(d)} dateFormat="MM/yyyy" showMonthYearPicker /></span>
             )}
             {filter === "annee" && (
-              <DatePicker selected={selectedDate} onChange={setSelectedDate}
-                dateFormat="yyyy" showYearPicker
-                className="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm w-20 cursor-pointer" />
+              <span style={{ width: 80 }}><DatePicker {...picker} selected={selectedDate} onChange={(d) => d && setSelectedDate(d)} dateFormat="yyyy" showYearPicker /></span>
             )}
             {filter === "personnalise" && (
               <>
-                <DatePicker selected={startDate} onChange={setStartDate}
-                  selectsStart startDate={startDate} endDate={endDate} dateFormat="dd/MM/yyyy"
-                  className="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm w-32"
-                  placeholderText="Début" />
-                <span className="text-gray-600">→</span>
-                <DatePicker selected={endDate} onChange={setEndDate}
-                  selectsEnd startDate={startDate} endDate={endDate} dateFormat="dd/MM/yyyy"
-                  className="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm w-32"
-                  placeholderText="Fin" />
+                <span style={{ width: 112 }}><DatePicker {...picker} selected={startDate} onChange={(d) => d && setStartDate(d)} selectsStart startDate={startDate} endDate={endDate} dateFormat="dd/MM/yyyy" placeholderText="Début" /></span>
+                <span className="adat-mute">au</span>
+                <span style={{ width: 112 }}><DatePicker {...picker} selected={endDate} onChange={(d) => d && setEndDate(d)} selectsEnd startDate={startDate} endDate={endDate} dateFormat="dd/MM/yyyy" placeholderText="Fin" /></span>
               </>
             )}
           </div>
-        </div>
-
-        {/* ── KPI Cards ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            {
-              label: "Chiffre d'affaires",
-              value: fmtCur(current.totalTTC),
-              sub: <Trend current={current.totalTTC} previous={previous.totalTTC} />,
-              accent: "from-blue-600/20 to-transparent border-blue-700/40",
-              text: "text-blue-300",
-            },
-            {
-              label: "Ventes",
-              value: current.totalCount,
-              sub: <Trend current={current.totalCount} previous={previous.totalCount} />,
-              accent: "from-emerald-600/20 to-transparent border-emerald-700/40",
-              text: "text-emerald-300",
-            },
-            {
-              label: "Panier moyen",
-              value: fmtCur(avgCurrent),
-              sub: <Trend current={avgCurrent} previous={avgPrevious} />,
-              accent: "from-amber-600/20 to-transparent border-amber-700/40",
-              text: "text-amber-300",
-            },
-            {
-              label: "Commissions",
-              value: fmtCur(totalCom, true),
-              sub: <span className="text-[11px] text-gray-500">Total vendeurs</span>,
-              accent: "from-violet-600/20 to-transparent border-violet-700/40",
-              text: "text-violet-300",
-            },
-          ].map(({ label, value, sub, accent, text }) => (
-            <div key={label} className={`bg-gradient-to-br ${accent} border rounded-xl p-4`}>
-              <p className="text-gray-400 text-[11px] uppercase tracking-wider">{label}</p>
-              <p className={`text-2xl font-bold mt-1 ${text} tabular-nums`}>{value}</p>
-              <div className="mt-1 min-h-[18px]">{sub}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* ── Donut + Classement ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-6">
-
-          {/* Donut */}
-          <div className="bg-gray-800 rounded-xl p-6 border border-gray-700/50 flex flex-col items-center w-full lg:w-80">
-            <p className="text-[11px] text-gray-400 uppercase tracking-wider mb-4 self-start">
-              Répartition CA
-            </p>
-            {sortedSellers.length > 0 ? (
-              <>
-                <div className="w-52 h-52 relative cursor-pointer">
-                  <Doughnut data={chartData} options={chartOptions} />
-                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
-                    {selectedSeller && current.sellers[selectedSeller] ? (
-                      <>
-                        <span className="text-xs text-gray-400 capitalize">{selectedSeller}</span>
-                        <span className="text-lg font-bold leading-tight">{fmtCur(current.sellers[selectedSeller].ttc)}</span>
-                        <span className="text-[11px] text-gray-500">{Math.round(current.sellers[selectedSeller].count)} ventes</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-xl font-bold">{fmtCur(totalSellersTTC, true)}</span>
-                        <span className="text-gray-400 text-xs mt-0.5">Total TTC</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 mt-5">
-                  {sortedSellers.slice(0, 10).map(([s], i) => (
-                    <button key={s} onClick={() => handleSelectSeller(s)}
-                      className={`flex items-center gap-1 text-[11px] transition-opacity ${selectedSeller && selectedSeller !== s ? "opacity-30" : "opacity-100"}`}>
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
-                      <span className="capitalize">{s}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="flex-1 flex items-center justify-center py-16 text-gray-600 text-sm">
-                Aucune donnée
+        }
+      >
+        <div className="adat-stack">
+          {loading ? <Skeleton /> : error ? <ErrorNote>Statistiques indisponibles : {error}</ErrorNote> : (
+            <>
+              <div className="adat-grid">
+                <Kpi label="Chiffre d'affaires TTC" value={fmtCur(current.totalTTC)}><Trend current={current.totalTTC} previous={previous.totalTTC} /></Kpi>
+                <Kpi label="Ventes" value={current.totalCount.toLocaleString("fr-FR")}><Trend current={current.totalCount} previous={previous.totalCount} /></Kpi>
+                <Kpi label="Panier moyen" value={fmtCur(avgCurrent)}><Trend current={avgCurrent} previous={avgPrevious} /></Kpi>
+                <Kpi label="Commissions" value={fmtCur(totalCom)}>Total des vendeurs</Kpi>
               </div>
-            )}
-          </div>
 
-          {/* Classement */}
-          <div className="bg-gray-800 rounded-xl p-6 border border-gray-700/50 min-w-0">
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-[11px] text-gray-400 uppercase tracking-wider">Classement vendeurs</p>
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Filtrer…"
-                className="text-xs px-2.5 py-1 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-500 w-28 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {sortedSellers.length === 0 ? (
-              <p className="text-gray-600 text-center py-10 text-sm">Aucune vente sur cette période</p>
-            ) : (
-              <div className="space-y-2 overflow-y-auto max-h-[420px] pr-1">
-                {sortedSellers.map(([seller, { ttc, ht, com, count }], idx) => {
-                  const share = totalSellersTTC > 0 ? (ttc / totalSellersTTC) * 100 : 0;
-                  const prevData = previous.sellers[seller];
-                  const isSelected = selectedSeller === seller;
-                  const medals = ["🥇", "🥈", "🥉"];
-
-                  return (
-                    <button key={seller} onClick={() => handleSelectSeller(seller)}
-                      className={`w-full text-left rounded-xl px-3 py-2.5 transition-all border ${
-                        isSelected
-                          ? "bg-gray-700 border-gray-500"
-                          : "hover:bg-gray-700/60 border-transparent"
-                      }`}>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-base w-5 shrink-0 text-center leading-none">
-                            {idx < 3 ? medals[idx] : <span className="text-gray-600 text-xs font-bold">{idx + 1}</span>}
-                          </span>
-                          <span className="font-medium capitalize text-sm truncate">{seller}</span>
-                          {seller === bestSeller && (
-                            <span className="shrink-0 text-[9px] bg-yellow-500/20 text-yellow-400 px-1.5 py-0.5 rounded-full font-semibold">TOP</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-4 shrink-0 ml-2">
-                          <div className="text-right hidden sm:block">
-                            <span className="text-[11px] text-gray-500 block">Commission</span>
-                            <span className="text-xs text-violet-400 font-medium">{fmtCur(com)}</span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[11px] text-gray-500 block">{Math.round(count)} vte{Math.round(count) > 1 ? "s" : ""}</span>
-                            <span className="text-sm font-semibold text-white">{fmtCur(ttc)}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 mt-2">
-                        <div className="flex-1 h-1 bg-gray-700 rounded-full overflow-hidden">
-                          <div className="h-full rounded-full"
-                            style={{ width: `${share}%`, backgroundColor: COLORS[idx % COLORS.length] }} />
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-[11px] text-gray-500 w-8 text-right">{share.toFixed(0)}%</span>
-                          {prevData && (
-                            <Trend current={ttc} previous={prevData.ttc} />
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Modal vendeur ── */}
-      {selectedSeller && current.sellers[selectedSeller] && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setSelectedSeller(null)}>
-          <div className="bg-gray-800 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md border border-gray-700 shadow-2xl max-h-[85vh] flex flex-col"
-            onClick={e => e.stopPropagation()}>
-
-            {/* Header modal */}
-            <div className="flex items-center justify-between p-5 border-b border-gray-700/60">
-              <div>
-                {selectedSeller === bestSeller && (
-                  <p className="text-yellow-400 text-xs font-semibold mb-0.5 flex items-center gap-1">
-                    🏆 Meilleur vendeur de la période
-                  </p>
-                )}
-                <h3 className="text-lg font-bold capitalize">{selectedSeller}</h3>
-              </div>
-              <button onClick={() => setSelectedSeller(null)}
-                className="text-gray-500 hover:text-white transition-colors text-xl leading-none">✕</button>
-            </div>
-
-            {/* KPI vendeur */}
-            <div className="grid grid-cols-3 gap-px bg-gray-700/50 border-b border-gray-700/60">
-              {[
-                ["CA TTC", fmtCur(current.sellers[selectedSeller].ttc)],
-                ["CA HT",  fmtCur(current.sellers[selectedSeller].ht)],
-                ["Commissions", fmtCur(current.sellers[selectedSeller].com)],
-              ].map(([label, val]) => (
-                <div key={label} className="bg-gray-800 px-4 py-3 text-center">
-                  <p className="text-[10px] text-gray-500 uppercase tracking-wider">{label}</p>
-                  <p className="text-sm font-bold text-white mt-0.5">{val}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-px bg-gray-700/50 border-b border-gray-700/60">
-              {[
-                ["Ventes", Math.round(current.sellers[selectedSeller].count)],
-                ["Part du CA", `${totalSellersTTC > 0 ? ((current.sellers[selectedSeller].ttc / totalSellersTTC) * 100).toFixed(1) : 0}%`],
-              ].map(([label, val]) => (
-                <div key={label} className="bg-gray-800 px-4 py-3 text-center">
-                  <p className="text-[10px] text-gray-500 uppercase tracking-wider">{label}</p>
-                  <p className="text-sm font-bold text-white mt-0.5">{val}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Trend vs période préc. */}
-            {previous.sellers[selectedSeller] && (
-              <div className="px-5 py-3 border-b border-gray-700/60 flex items-center gap-2 text-sm">
-                <span className="text-gray-500 text-xs">Vs période précédente :</span>
-                <Trend
-                  current={current.sellers[selectedSeller].ttc}
-                  previous={previous.sellers[selectedSeller].ttc}
+              <Card title={`Chiffre d'affaires ${year}`} sub="Par mois, TTC. Cliquez sur un mois pour l'afficher.">
+                <YearChart
+                  data={yearData} year={year} month={filter === "mois" ? selectedDate.getMonth() : null}
+                  onMonth={(m) => { setSelectedDate(new Date(year, m, 1)); setFilter("mois"); }}
                 />
-              </div>
-            )}
+              </Card>
 
-            {/* Dernières ventes */}
-            <div className="flex-1 overflow-y-auto">
-              <p className="text-[10px] text-gray-500 uppercase tracking-wider px-5 pt-4 pb-2">
-                Dernières ventes ({sellerSales.length})
-              </p>
-              {sellerSales.length === 0 ? (
-                <p className="text-gray-600 text-sm text-center py-6">Aucune vente</p>
-              ) : (
-                <div className="divide-y divide-gray-700/50">
-                  {sellerSales.map((sale) => (
-                    <div key={sale._id} className="flex items-center justify-between px-5 py-2.5 hover:bg-gray-700/30 transition-colors">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{sale["NOM DU CLIENT"]}</p>
-                        <p className="text-[11px] text-gray-500">{fmtDate(sale["DATE DE VENTE"])} · {sale["DESIGNATION"] || "—"}</p>
-                      </div>
-                      <span className="text-sm font-semibold text-white ml-3 shrink-0">
-                        {fmtCur(parseFloat(sale["MONTANT TTC"]) || 0)}
-                      </span>
+              <div className="adat-grid two">
+                <Card title="Répartition par vendeur" sub="Part du chiffre d'affaires">
+                  {parts.length ? <SellerDonut parts={parts} total={totalSellersTTC} onSelect={setSelectedSeller} /> : <Empty title="Aucune vente sur cette période" />}
+                </Card>
+                <Card title="Répartition par prestation" sub="Chiffre d'affaires TTC">
+                  {works.length ? works.map((w) => (
+                    <div key={w.label} className="adat-hbar" title={w.label}>
+                      <span>{w.label}</span>
+                      <div><i style={{ width: `${(w.ttc / Math.max(...works.map((x) => x.ttc))) * 100}%` }} /></div>
+                      <b>{fmtCur(w.ttc)}</b>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                  )) : <Empty title="Aucune vente sur cette période" />}
+                </Card>
+              </div>
+
+              <Card
+                flush
+                title="Classement des vendeurs"
+                action={<SearchInput style={{ width: 190 }} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filtrer" aria-label="Filtrer les vendeurs" />}
+              >
+                {listed.length === 0 ? (
+                  <Empty title={search ? "Aucun vendeur trouvé" : "Aucune vente sur cette période"} />
+                ) : (
+                  <div className="adat-tblwrap">
+                    <table className="adat-tbl">
+                      <thead>
+                        <tr>
+                          <th className="num">Rang</th><th>Vendeur</th><th className="num">Ventes</th><th className="num">CA TTC</th>
+                          <th style={{ minWidth: 150 }}>Part du CA</th><th className="num">Commissions</th><th className="num">Évolution</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {listed.map(([name, { ttc, com, count }]) => {
+                          const share = totalSellersTTC > 0 ? (ttc / totalSellersTTC) * 100 : 0;
+                          const prev = previous.sellers[name];
+                          return (
+                            <tr key={name} style={{ cursor: "pointer" }} onClick={() => setSelectedSeller(name)}>
+                              <td className="num adat-mute" style={{ width: 60 }}>{sellers.findIndex(([s]) => s === name) + 1}</td>
+                              <td>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                                  <button type="button" className="adat-name">{name}</button>
+                                  {name === bestSeller && <Chip tone="ok">Meilleur vendeur</Chip>}
+                                </span>
+                              </td>
+                              <td className="num">{Math.round(count)}</td>
+                              <td className="num"><b style={{ fontWeight: 600 }}>{fmtCur(ttc)}</b></td>
+                              <td>
+                                <span style={{ display: "grid", gridTemplateColumns: "1fr 38px", alignItems: "center", gap: 10 }}>
+                                  <span className="adat-prog"><i style={{ width: `${share}%` }} /></span>
+                                  <span className="num">{share.toFixed(0)} %</span>
+                                </span>
+                              </td>
+                              <td className="num">{fmtCur(com)}</td>
+                              <td className="num">{prev ? <Trend current={ttc} previous={prev.ttc} suffix="" /> : <span className="adat-mute">Nouveau</span>}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            </>
+          )}
         </div>
+      </Page>
+
+      {seller && (
+        <Dialog
+          title={<span style={{ textTransform: "capitalize" }}>{selectedSeller}</span>}
+          sub={`${periodLabel}${selectedSeller === bestSeller ? " · meilleur vendeur toutes périodes" : ""}`}
+          onClose={() => setSelectedSeller(null)}
+        >
+          <dl className="adat-dl">
+            <dt>CA TTC</dt><dd><b>{fmtCur(seller.ttc)}</b> <Trend current={seller.ttc} previous={previous.sellers[selectedSeller]?.ttc} suffix="" /></dd>
+            <dt>CA HT</dt><dd>{fmtCur(seller.ht)}</dd>
+            <dt>Commissions</dt><dd>{fmtCur(seller.com)}</dd>
+            <dt>Ventes</dt><dd>{Math.round(seller.count)}</dd>
+            <dt>Part du CA</dt><dd>{totalSellersTTC > 0 ? ((seller.ttc / totalSellersTTC) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : 0} %</dd>
+          </dl>
+          <h3 style={{ fontSize: 13, margin: "18px 0 6px" }}>Dernières ventes</h3>
+          <ul className="adat-list">
+            {sellerSales.map((sale) => (
+              <li key={sale._id} className="adat-hbar" style={{ gridTemplateColumns: "1fr auto" }}>
+                <span>{sale["NOM DU CLIENT"]}<br /><span className="adat-mute">{fmtDate(sale["DATE DE VENTE"])} · {sale["DESIGNATION"] || "—"}</span></span>
+                <b>{fmtCur(parseFloat(sale["MONTANT TTC"]) || 0)}</b>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
       )}
-    </div>
+    </>
   );
 }

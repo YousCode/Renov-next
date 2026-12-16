@@ -3,7 +3,6 @@
 // Barre de menus ADAT : remplace l'ancienne barre verte sur tous les écrans (via components/Navbar.js).
 // Nom de l'appli active en gras, menus Aller et utilisateur, recherche ⌘K, horloge.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
@@ -11,6 +10,8 @@ import { logoutUser } from "@/redux/reducers/authReducer";
 import { Icon } from "./icons";
 import { PRESET, appForPath, appPath, visibleApps } from "./preset";
 import { openPalette } from "./events";
+import { DeskMenuItems } from "./desk";
+import { AppLink, closeAllWins } from "./wins";
 
 const initials = (s) =>
   String(s || "")
@@ -77,6 +78,7 @@ export default function MenuBar({ fixed = false }) {
       console.error("Logout failed:", error);
     }
     // Vider l'utilisateur : sinon l'écran de connexion renvoie aussitôt vers le bureau.
+    closeAllWins();
     dispatch(logoutUser());
     router.push("/");
   };
@@ -123,11 +125,11 @@ export default function MenuBar({ fixed = false }) {
       {menu === "brand" && (
         <div className="adat-menu" role="menu" style={{ left: left() }}>
           <div className="lab">{PRESET.brand} · CRM sur mesure {PRESET.os}</div>
-          <Link role="menuitem" href="/dashboard"><span>Bureau</span></Link>
+          <AppLink onClick={() => setMenu(null)} role="menuitem" href="/dashboard"><span>Bureau</span></AppLink>
           <button role="menuitem" onClick={() => { setMenu(null); openPalette(); }}><span>Rechercher…</span><kbd>{mod}K</kbd></button>
           <hr />
-          <Link role="menuitem" href="/account"><span>Mon compte</span></Link>
-          {isAdmin && <Link role="menuitem" href="/admin/utilisateurs"><span>Utilisateurs</span></Link>}
+          <AppLink onClick={() => setMenu(null)} role="menuitem" href="/account"><span>Mon compte</span></AppLink>
+          {isAdmin && <AppLink onClick={() => setMenu(null)} role="menuitem" href="/admin/utilisateurs"><span>Utilisateurs</span></AppLink>}
           <hr />
           <button role="menuitem" onClick={logout}><span>Se déconnecter</span></button>
         </div>
@@ -135,28 +137,32 @@ export default function MenuBar({ fixed = false }) {
 
       {menu === "app" && (
         <div className="adat-menu" role="menu" style={{ left: left() }}>
-          {current?.id === "planning" && (
+          {pathname === "/dashboard" ? <DeskMenuItems uid={user?._id} onDone={() => setMenu(null)} /> : (
             <>
-              <div className="lab">Planning</div>
-              <Link role="menuitem" href={appPath(current)}><span>Aujourd’hui</span></Link>
-              <hr />
+              {current?.id === "planning" && (
+                <>
+                  <div className="lab">Planning</div>
+                  <AppLink onClick={() => setMenu(null)} role="menuitem" href={appPath(current)}><span>Aujourd’hui</span></AppLink>
+                  <hr />
+                </>
+              )}
+              <AppLink onClick={() => setMenu(null)} role="menuitem" href="/dashboard"><span>Revenir au bureau</span></AppLink>
+              <button role="menuitem" onClick={() => { setMenu(null); router.back(); }}><span>Retour</span></button>
+              <button role="menuitem" onClick={() => window.location.reload()}><span>Recharger</span></button>
             </>
           )}
-          <Link role="menuitem" href="/dashboard"><span>Revenir au bureau</span></Link>
-          <button role="menuitem" onClick={() => { setMenu(null); router.back(); }}><span>Retour</span></button>
-          <button role="menuitem" onClick={() => window.location.reload()}><span>Recharger</span></button>
         </div>
       )}
 
       {menu === "go" && (
         <div className="adat-menu" role="menu" style={{ left: left() }}>
-          <Link role="menuitem" href="/dashboard"><span className="ck">{pathname === "/dashboard" ? "✓" : ""}</span><span>Bureau</span></Link>
+          <AppLink onClick={() => setMenu(null)} role="menuitem" href="/dashboard"><span className="ck">{pathname === "/dashboard" ? "✓" : ""}</span><span>Bureau</span></AppLink>
           <hr />
           {apps.map((a) => (
-            <Link key={a.id} role="menuitem" href={appPath(a)}>
+            <AppLink onClick={() => setMenu(null)} key={a.id} role="menuitem" href={appPath(a)}>
               <span className="ck">{current?.id === a.id ? "✓" : ""}</span>
               <span>{a.t}</span>
-            </Link>
+            </AppLink>
           ))}
         </div>
       )}
@@ -164,8 +170,8 @@ export default function MenuBar({ fixed = false }) {
       {menu === "user" && user && (
         <div className="adat-menu" role="menu" style={{ right: 8 }}>
           <div className="lab">{user.email}</div>
-          <Link role="menuitem" href="/account"><span>Mon compte</span></Link>
-          {isAdmin && <Link role="menuitem" href="/admin/utilisateurs"><span>Utilisateurs</span></Link>}
+          <AppLink onClick={() => setMenu(null)} role="menuitem" href="/account"><span>Mon compte</span></AppLink>
+          {isAdmin && <AppLink onClick={() => setMenu(null)} role="menuitem" href="/admin/utilisateurs"><span>Utilisateurs</span></AppLink>}
           <hr />
           <button role="menuitem" onClick={logout}><span>Se déconnecter</span></button>
         </div>

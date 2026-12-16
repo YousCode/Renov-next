@@ -3,11 +3,11 @@
 // Palette ⌘K du socle ADAT, branchée sur le CRM Renov :
 // ouvrir une appli, aller au planning d'un jour (« demain », « 12/03 »), retrouver un client (API /api/ventes/search existante).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { AppIcon } from "./icons";
 import { appPath, visibleApps } from "./preset";
-import { PALETTE_EVENT } from "./events";
+import { PALETTE_EVENT, openWallpaper } from "./events";
+import { useOpen } from "./wins";
 
 const norm = (s) =>
   String(s || "")
@@ -46,7 +46,7 @@ const fdate = (v) => {
 };
 
 export default function Palette() {
-  const router = useRouter();
+  const openApp = useOpen();
   const isAdmin = useSelector((s) => s.Auth?.user?.role === "admin");
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -108,6 +108,9 @@ export default function Palette() {
     apps
       .filter((a) => !nq || norm(a.t).includes(nq))
       .forEach((a) => out.push({ grp: "Applis", key: "app-" + a.id, label: a.t, hint: "Appli", icon: a, go: appPath(a) }));
+    if (nq && norm("Changer le fond d'écran").includes(nq)) {
+      out.push({ grp: "Bureau", key: "wall", label: "Changer le fond d'écran", hint: "Réglage", icon: { id: "w", c: "#636366", icon: "layout" }, run: openWallpaper });
+    }
     clients.items.forEach((s) => {
       const nom = [s["NOM DU CLIENT"], s.prenom].filter(Boolean).join(" ");
       out.push({
@@ -128,7 +131,7 @@ export default function Palette() {
   const cur = Math.min(sel, Math.max(items.length - 1, 0));
   useEffect(() => { list.current?.querySelector("li.on")?.scrollIntoView({ block: "nearest" }); }, [cur]);
 
-  const go = (it) => { if (!it) return; close(); router.push(it.go); };
+  const go = (it) => { if (!it) return; close(); if (it.run) it.run(); else openApp(it.go); };
 
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); close(); }

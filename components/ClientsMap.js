@@ -1,16 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  MapContainer,
-  TileLayer,
-  CircleMarker,
-  Tooltip,
-  Popup,
-  ZoomControl,
-  useMap,
-} from "react-leaflet";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import L from "leaflet";
+import { MapContainer, TileLayer, Marker, Tooltip, Popup, ZoomControl, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import { Card, Button, SearchInput, Chip, Loading, Empty, ErrorNote } from "@/components/adat/ui";
+import { Icon } from "@/components/adat/icons";
 
 // ────────────────────────────────────────────────────────────────
 // Constantes — cadrage Île-de-France
@@ -35,6 +30,8 @@ const STATUS_META = {
   cancelled: { color: "#dc2626", label: "Annulés",    desc: "vente annulée" },
   pending:   { color: "#6b7280", label: "En attente", desc: "ni prix ni état" },
 };
+// Ton de la pastille du kit équivalent à chaque couleur de marqueur
+const STATUS_TONE = { validated: "ok", mixed: "warn", cancelled: "bad" };
 const STATUS_ORDER = ["validated", "mixed", "cancelled", "pending"];
 
 // ────────────────────────────────────────────────────────────────
@@ -264,289 +261,290 @@ const useGeocodedPoints = () => {
 };
 
 // ────────────────────────────────────────────────────────────────
-// Sous-composants
+// Fond de carte, marqueurs et regroupements
 // ────────────────────────────────────────────────────────────────
-const FitBounds = ({ points }) => {
-  const map = useMap();
-  const didFitRef = useRef(false);
-  useEffect(() => {
-    if (didFitRef.current) return;
-    // un client mal géocodé (lat/lng NaN) ne doit pas faire planter la carte
-    const bounds = points
-      .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
-      .map((p) => [p.lat, p.lng]);
-    if (!bounds.length) return;
+const TILE_KEY = "cb1_2uvr_1_537408c7041d79b8f8111284";
+const tileUrl = (dark) =>
+  `https://{s}.basemaps.cartocdn.com/rastertiles/${dark ? "dark_all" : "voyager"}/{z}/{x}/{y}{r}.png?key=${TILE_KEY}`;
 
-    // conteneur pas encore dimensionné (CSS en cours de chargement) :
-    // Leaflet produirait des NaN — on retentera au prochain lot de points
-    const size = map.getSize();
-    if (!size.x || !size.y) {
-      map.invalidateSize();
-      return;
-    }
+const DARK = "(prefers-color-scheme: dark)";
+const subscribeDark = (cb) => {
+  const mq = window.matchMedia(DARK);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const useDark = () => useSyncExternalStore(subscribeDark, () => window.matchMedia(DARK).matches, () => false);
 
-    try {
-      if (bounds.length === 1) {
-        map.flyTo(bounds[0], 13, { duration: 0.8 });
-      } else {
-        map.flyToBounds(bounds, { padding: [50, 50], maxZoom: 12, duration: 0.8 });
+const GROUP_PX = 52;      // deux clients plus proches que ça à l'écran sont regroupés
+const GROUP_MAX_ZOOM = 16; // au-delà, chaque client a son propre point
+const LIST_MAX = 60;
+
+// Place occupée par le panneau, pour ne jamais cadrer un client derrière lui
+const panelSpace = (map) => (map.getSize().x > 700 ? 336 : 0);
+
+const groupPoints = (map, points, zoom) => {
+  if (zoom > GROUP_MAX_ZOOM) return points.map((p) => ({ key: p.key, lat: p.lat, lng: p.lng, items: [p] }));
+  const cells = new Map();
+  const out = [];
+  for (const p of points) {
+    const { x, y } = map.project([p.lat, p.lng], zoom);
+    const cx = Math.floor(x / GROUP_PX), cy = Math.floor(y / GROUP_PX);
+    let hit = null;
+    for (let i = cx - 1; i <= cx + 1 && !hit; i++) {
+      for (let j = cy - 1; j <= cy + 1 && !hit; j++) {
+        hit = (cells.get(`${i}:${j}`) || []).find((g) => Math.hypot(g.x - x, g.y - y) < GROUP_PX) || null;
       }
-      didFitRef.current = true;
-    } catch {
-      // recadrage impossible à cet instant : la carte reste utilisable,
-      // nouvel essai au prochain rendu
     }
-  }, [points, map]);
+    if (hit) { hit.items.push(p); continue; }
+    const g = { key: p.key, lat: p.lat, lng: p.lng, x, y, items: [p] };
+    const cell = `${cx}:${cy}`;
+    if (!cells.has(cell)) cells.set(cell, []);
+    cells.get(cell).push(g);
+    out.push(g);
+  }
+  return out;
+};
+
+const icons = new Map();
+const icon = (key, size, className, html) => {
+  if (!icons.has(key)) icons.set(key, L.divIcon({ className, html, iconSize: [size, size] }));
+  return icons.get(key);
+};
+
+const pointIcon = (point, active) => {
+  const status = statusOf(point.sales);
+  const size = Math.min(24, 15 + Math.round(Math.log2(point.sales.length)) * 3) + (active ? 6 : 0);
+  return icon(`p${status}${size}${active}`, size, `adat-pin${active ? " on" : ""}`, `<i style="background:${STATUS_META[status].color}"></i>`);
+};
+
+// Pastille de verre : le nombre de clients, cerclé par la part de chaque statut
+const groupIcon = (items) => {
+  const counts = STATUS_ORDER.map((s) => items.filter((p) => statusOf(p.sales) === s).length);
+  const n = items.length;
+  const size = n < 10 ? 38 : n < 100 ? 46 : 56;
+  let from = 0;
+  const ring = counts
+    .map((c, i) => {
+      const to = from + (c / n) * 100;
+      const part = c ? `${STATUS_META[STATUS_ORDER[i]].color} ${from}% ${to}%` : "";
+      from = to;
+      return part;
+    })
+    .filter(Boolean)
+    .join(",");
+  return icon(`g${counts.join("-")}`, size, "adat-pins", `<i style="background:conic-gradient(${ring})"></i><b>${n}</b>`);
+};
+
+const projectsLabel = (n) => `${n} projet${n > 1 ? "s" : ""}`;
+const clientsLabel = (n) => `${n.toLocaleString("fr-FR")} client${n > 1 ? "s" : ""}`;
+
+const Markers = ({ points, selected, onSelect }) => {
+  const map = useMap();
+  const [view, setView] = useState(() => ({ zoom: map.getZoom(), bounds: map.getBounds().pad(0.3) }));
+  useMapEvents({ moveend: () => setView({ zoom: map.getZoom(), bounds: map.getBounds().pad(0.3) }) });
+
+  const groups = useMemo(() => groupPoints(map, points, view.zoom), [map, points, view.zoom]);
+
+  const openGroup = (items) =>
+    map.flyToBounds(L.latLngBounds(items.map((p) => [p.lat, p.lng])), {
+      paddingTopLeft: [panelSpace(map) + 60, 60],
+      paddingBottomRight: [60, 60],
+      maxZoom: GROUP_MAX_ZOOM + 1,
+      duration: 0.6,
+    });
+
+  // seuls les marqueurs proches de l'écran sont dessinés
+  return groups
+    .filter((g) => view.bounds.contains([g.lat, g.lng]))
+    .map((g) => {
+      const one = g.items.length === 1 ? g.items[0] : null;
+      return (
+        <Marker
+          key={g.key}
+          position={[g.lat, g.lng]}
+          icon={one ? pointIcon(one, selected?.key === one.key) : groupIcon(g.items)}
+          alt={one ? one.name : clientsLabel(g.items.length)}
+          zIndexOffset={one ? 0 : 500}
+          eventHandlers={{ click: () => (one ? onSelect(one) : openGroup(g.items)) }}
+        >
+          <Tooltip direction="top" offset={[0, -12]} opacity={1}>
+            <b style={{ fontWeight: 600 }}>{one ? one.name : clientsLabel(g.items.length)}</b>
+            <div className="adat-mute">
+              {one ? `${projectsLabel(one.sales.length)} · ${STATUS_META[statusOf(one.sales)].label}` : "Cliquez pour zoomer"}
+            </div>
+          </Tooltip>
+        </Marker>
+      );
+    });
+};
+
+// Cadre tous les clients une fois le géocodage terminé, sauf si l'utilisateur a déjà bougé la carte
+const FitOnce = ({ points, ready }) => {
+  const map = useMap();
+  const doneRef = useRef(false);
+  useMapEvents({
+    dragstart: () => { doneRef.current = true; },
+    popupopen: () => { doneRef.current = true; },
+  });
+  useEffect(() => {
+    if (doneRef.current || !ready || !points.length) return;
+    const size = map.getSize();
+    if (!size.x || !size.y) { map.invalidateSize(); return; }
+    doneRef.current = true;
+    map.fitBounds(points.map((p) => [p.lat, p.lng]), {
+      paddingTopLeft: [panelSpace(map) + 40, panelSpace(map) ? 40 : 290],
+      paddingBottomRight: [40, 40],
+      maxZoom: 13,
+    });
+  }, [points, ready, map]);
   return null;
 };
 
-const MapHeader = ({ search, onSearch, totalRevenue, totalClients, totalProjects, progress }) => (
-  <div className="px-5 py-3 bg-gradient-to-b from-white to-emerald-50/40 border-b border-emerald-100 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex items-center gap-3">
-        <span className="text-[10px] uppercase tracking-widest text-emerald-700/70 font-semibold">
-          Île-de-France
-        </span>
-        <h1 className="text-lg font-bold text-slate-900 tracking-tight font-garamond">
-          Carte des clients
-        </h1>
-      </div>
+// Fenêtre redimensionnée (bureau ADAT) : la carte reprend toute la place
+const KeepSize = () => {
+  const map = useMap();
+  useEffect(() => {
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(map.getContainer());
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
+};
 
-      <Kpi label="Clients"  value={totalClients.toLocaleString("fr-FR")} />
-      <Kpi label="Projets"  value={totalProjects.toLocaleString("fr-FR")} />
-      <Kpi label="Revenu"   value={fmtMoney(totalRevenue)} accent />
-
-      <div className="ml-auto relative">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => onSearch(e.target.value)}
-          placeholder="Nom, ville, vendeur, BC, mars 2026…"
-          className="pl-8 pr-3 py-1.5 border border-emerald-200 rounded-md text-slate-800 w-64 bg-white/80 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7db86e] focus:border-[#7db86e] text-sm"
-        />
-        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">⌕</span>
-      </div>
-    </div>
-
-    {progress.total > 0 && progress.done < progress.total && (
-      <div className="mt-3 flex items-center gap-2">
-        <div className="flex-1 h-1 bg-emerald-100 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-[#2da58d] transition-[width] duration-300"
-            style={{ width: `${(progress.done / progress.total) * 100}%` }}
-          />
+// ────────────────────────────────────────────────────────────────
+// Fiche du client sélectionné
+// ────────────────────────────────────────────────────────────────
+const ClientPopup = ({ point, onClose }) => {
+  const map = useMap();
+  const status = statusOf(point.sales);
+  const total = point.sales.reduce((sum, s) => sum + saleAmount(s), 0);
+  const more = point.sales.length - 6;
+  return (
+    <Popup
+      position={[point.lat, point.lng]}
+      offset={[0, -8]}
+      minWidth={270}
+      maxWidth={300}
+      autoPanPaddingTopLeft={[panelSpace(map) + 20, 20]}
+      autoPanPaddingBottomRight={[20, 20]}
+      eventHandlers={{ remove: onClose }}
+    >
+      <div className="grid gap-3">
+        <div style={{ paddingRight: 20 }}>
+          <b style={{ fontSize: 16, fontWeight: 600, letterSpacing: "-.01em" }}>{point.name}</b>
+          <div className="adat-mute">
+            {point.address && <div>{point.address}</div>}
+            <div>{point.cp} {point.city}</div>
+          </div>
         </div>
-        <span className="text-[11px] text-slate-500 tabular-nums">
-          Géocodage {progress.done} / {progress.total}
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <Chip tone={STATUS_TONE[status]}>{STATUS_META[status].label}</Chip>
+          <b className="tabular-nums" style={{ fontSize: 16, fontWeight: 600 }}>{total > 0 ? fmtMoney(total) : "—"}</b>
+        </div>
+        {point.phone && (
+          <a className="adat-b sm" style={{ justifyContent: "center" }} href={`tel:${String(point.phone).replace(/\s/g, "")}`}>
+            <Icon name="phone" />{point.phone}
+          </a>
+        )}
+        {/* Accès direct aux fiches de vente du client */}
+        <ul className="adat-map-sales">
+          {point.sales.slice(0, 6).map((s) => (
+            <li key={s._id}>
+              <a href={`/file/details/${s._id}`} title="Ouvrir la fiche">
+                <span className="t">
+                  <b>{s["DESIGNATION"] || "Vente"}</b>
+                  <small>{new Date(s["DATE DE VENTE"]).toLocaleDateString("fr-FR")}</small>
+                </span>
+                <span className="tabular-nums">{saleAmount(s) > 0 ? fmtMoney(saleAmount(s)) : ""}</span>
+              </a>
+            </li>
+          ))}
+          {more > 0 && <li className="adat-mute">+ {more} autre{more > 1 ? "s" : ""} vente{more > 1 ? "s" : ""}</li>}
+        </ul>
       </div>
-    )}
-  </div>
-);
+    </Popup>
+  );
+};
 
-const Kpi = ({ label, value, accent = false }) => (
-  <div className="flex flex-col leading-tight">
-    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{label}</span>
-    <span className={`text-base font-bold tabular-nums ${accent ? "text-[#2da58d]" : "text-slate-800"}`}>
-      {value}
-    </span>
-  </div>
-);
+// ────────────────────────────────────────────────────────────────
+// Panneau : chiffres, recherche, filtres et liste des clients
+// ────────────────────────────────────────────────────────────────
+const Dot = ({ status }) => <i className="adat-map-dot" style={{ background: STATUS_META[status].color }} />;
 
-const MapLegend = ({ stats, total, filter, onFilter }) => (
-  <div className="absolute bottom-4 left-4 z-[500] bg-white/95 backdrop-blur-sm border border-emerald-100 rounded-xl shadow-lg overflow-hidden text-xs w-64">
-    <div className="px-3 py-2 bg-gradient-to-b from-white to-emerald-50/50 border-b border-emerald-100">
-      <div className="text-[10px] uppercase tracking-widest text-emerald-700/80 font-semibold">Légende</div>
-      <div className="text-slate-500 text-[11px] mt-0.5">Cliquez pour filtrer la carte</div>
+const MapPanel = ({ totals, stats, progress, search, onSearch, filter, onFilter, points, selected, onPick }) => (
+  <aside className="adat-card adat-map-panel" aria-label="Clients de la carte">
+    <div className="top">
+      <h1>Carte des clients</h1>
+      <div className="adat-mute">Île-de-France</div>
+      <dl className="nums">
+        <div><dt>Clients</dt><dd>{totals.clients.toLocaleString("fr-FR")}</dd></div>
+        <div><dt>Projets</dt><dd>{totals.projects.toLocaleString("fr-FR")}</dd></div>
+        <div><dt>Revenu</dt><dd>{fmtMoney(totals.revenue)}</dd></div>
+      </dl>
+      {progress.done < progress.total && (
+        <div className="geo">
+          <span className="adat-prog"><i style={{ width: `${(progress.done / progress.total) * 100}%` }} /></span>
+          <span className="adat-mute tabular-nums">Géocodage {progress.done} / {progress.total}</span>
+        </div>
+      )}
+      <SearchInput
+        value={search}
+        onChange={(e) => onSearch(e.target.value)}
+        placeholder="Nom, ville, vendeur, BC, mars 2026…"
+        aria-label="Rechercher un client"
+        style={{ width: "100%" }}
+      />
+      <div className="fil" role="group" aria-label="Filtrer par statut">
+        {STATUS_ORDER.map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={filter === s}
+            title={STATUS_META[s].desc}
+            onClick={() => onFilter(filter === s ? "all" : s)}
+          >
+            <Dot status={s} />{STATUS_META[s].label}<b>{stats[s]}</b>
+          </button>
+        ))}
+      </div>
     </div>
-    <ul className="divide-y divide-emerald-50">
-      {STATUS_ORDER.map((s) => {
-        const meta = STATUS_META[s];
-        const active = filter === s;
+    <ul className="lst">
+      {points.slice(0, LIST_MAX).map((p) => {
+        const total = p.sales.reduce((sum, s) => sum + (isCancelled(s) ? 0 : saleAmount(s)), 0);
         return (
-          <li key={s}>
-            <button
-              onClick={() => onFilter(active ? "all" : s)}
-              className={`w-full flex items-center gap-2 px-3 py-2 text-left transition ${
-                active ? "bg-emerald-50" : "hover:bg-slate-50"
-              }`}
-            >
-              <span className="relative flex w-3 h-3 items-center justify-center">
-                {s === "validated" && (
-                  <span
-                    className="absolute inline-block w-3 h-3 rounded-full opacity-40 marker-pulse"
-                    style={{ backgroundColor: meta.color }}
-                  />
-                )}
-                <span
-                  className="relative inline-block w-2.5 h-2.5 rounded-full ring-2 ring-white"
-                  style={{ backgroundColor: meta.color }}
-                />
-              </span>
-              <span className="flex-1">
-                <span className="font-semibold text-slate-800">{meta.label}</span>
-                <span className="block text-[10px] text-slate-500 leading-tight">{meta.desc}</span>
-              </span>
-              <span className="tabular-nums text-slate-700 font-semibold">{stats[s]}</span>
+          <li key={p.key}>
+            <button type="button" aria-pressed={selected?.key === p.key} onClick={() => onPick(p)}>
+              <Dot status={statusOf(p.sales)} />
+              <span className="t"><b>{p.name}</b><small>{[p.city, projectsLabel(p.sales.length)].filter(Boolean).join(" · ")}</small></span>
+              <span className="tabular-nums">{total > 0 ? fmtMoney(total) : ""}</span>
             </button>
           </li>
         );
       })}
+      {points.length > LIST_MAX && (
+        <li className="more">{clientsLabel(points.length - LIST_MAX)} de plus : affinez la recherche.</li>
+      )}
     </ul>
-    {filter !== "all" && (
-      <button
-        onClick={() => onFilter("all")}
-        className="w-full px-3 py-1.5 text-[11px] text-emerald-700 hover:bg-emerald-50 border-t border-emerald-100 font-semibold"
-      >
-        Tout afficher ({total})
-      </button>
-    )}
-  </div>
+  </aside>
 );
 
-const LoadingOverlay = () => (
-  <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-sm z-[500] pointer-events-none">
-    <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-white shadow-md ring-1 ring-emerald-100 text-slate-700 text-sm">
-      <span className="w-2 h-2 rounded-full bg-[#2da58d] animate-pulse" />
-      Chargement des ventes…
-    </div>
+// Carte de verre centrée au-dessus de la carte, sans bloquer les déplacements autour
+const MapOverlay = ({ children }) => (
+  <div className="absolute inset-0 grid place-items-center pointer-events-none" style={{ zIndex: 2, padding: 16 }}>
+    <Card className="pointer-events-auto" style={{ padding: "0 20px" }}>{children}</Card>
   </div>
 );
-
-const EmptyOverlay = ({ onReset }) => (
-  <div className="absolute inset-0 flex items-center justify-center z-[500] pointer-events-none">
-    <div className="px-4 py-3 rounded-xl bg-white shadow-md ring-1 ring-emerald-100 text-slate-700 text-sm pointer-events-auto text-center">
-      <div className="font-semibold text-slate-800">Aucun client à afficher</div>
-      <div className="text-[12px] text-slate-500 mt-0.5">Essayez un autre filtre ou une autre recherche.</div>
-      <button
-        onClick={onReset}
-        className="mt-2 px-3 py-1 text-[12px] rounded-full bg-[#2da58d] text-white hover:bg-[#258a76] transition"
-      >
-        Réinitialiser
-      </button>
-    </div>
-  </div>
-);
-
-const ClientMarker = ({ point }) => {
-  const map = useMap();
-  const status = statusOf(point.sales);
-  const color = STATUS_META[status].color;
-  const radius = Math.min(14, 7 + Math.log2(point.sales.length + 1) * 2);
-
-  const totalTTC = point.sales.reduce((sum, s) => sum + saleAmount(s), 0);
-  const designations = Array.from(new Set(point.sales.map((s) => s["DESIGNATION"]).filter(Boolean)));
-
-  return (
-    <>
-      <CircleMarker
-        center={[point.lat, point.lng]}
-        radius={radius + 6}
-        interactive={false}
-        pathOptions={{
-          stroke: false,
-          fillColor: color,
-          fillOpacity: 0.18,
-          className: status === "validated" ? "marker-pulse" : "",
-        }}
-      />
-      <CircleMarker
-        center={[point.lat, point.lng]}
-        radius={radius}
-        eventHandlers={{
-          click: () => map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 13), { duration: 0.5 }),
-        }}
-        pathOptions={{
-          color: "#ffffff",
-          weight: 2.5,
-          fillColor: color,
-          fillOpacity: 0.95,
-        }}
-      >
-        <Tooltip direction="top" offset={[0, -8]} opacity={1}>
-          <div className="text-[12px] leading-tight">
-            <div className="font-bold text-slate-900">{point.name}</div>
-            <div className="text-slate-500">
-              {point.sales.length} projet{point.sales.length > 1 ? "s" : ""} · {STATUS_META[status].label}
-            </div>
-          </div>
-        </Tooltip>
-        <Popup>
-          <div className="text-[12px] min-w-[240px]">
-            <div className="font-bold text-base text-slate-900 mb-1">{point.name}</div>
-            <div className="text-slate-600 mb-2">
-              {point.address && <div>{point.address}</div>}
-              <div>{point.cp} {point.city}</div>
-              {point.phone && (
-                <div className="mt-1">
-                  📞{" "}
-                  <a
-                    href={`tel:${String(point.phone).replace(/\s/g, "")}`}
-                    className="text-[#2da58d] font-semibold hover:underline"
-                  >
-                    {point.phone}
-                  </a>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center justify-between border-t border-slate-200 pt-2">
-              <span
-                className="px-2 py-0.5 rounded-full text-white text-[11px] font-semibold"
-                style={{ backgroundColor: color }}
-              >
-                {STATUS_META[status].label}
-              </span>
-              <span className="text-slate-700 font-medium">
-                {point.sales.length} projet{point.sales.length > 1 ? "s" : ""}
-              </span>
-            </div>
-            {totalTTC > 0 && (
-              <div className="text-slate-700 mt-1">
-                Total : <strong>{fmtMoney(totalTTC)}</strong>
-              </div>
-            )}
-            {designations.length > 0 && (
-              <div className="text-slate-500 mt-1 text-[11px]">
-                {designations.join(" · ")}
-              </div>
-            )}
-            {/* Accès direct aux fiches de vente du client */}
-            <ul className="mt-2 border-t border-slate-200 pt-2 space-y-1 max-h-32 overflow-y-auto">
-              {point.sales.slice(0, 6).map((s) => (
-                <li key={s._id} className="flex items-center justify-between gap-2">
-                  <a
-                    href={`/file/details/${s._id}`}
-                    className="text-[#2da58d] font-semibold hover:underline truncate"
-                    title="Ouvrir la fiche"
-                  >
-                    {new Date(s["DATE DE VENTE"]).toLocaleDateString("fr-FR")}
-                    {s["DESIGNATION"] ? ` — ${s["DESIGNATION"]}` : ""}
-                  </a>
-                  <span className="text-slate-600 tabular-nums shrink-0">
-                    {saleAmount(s) > 0 ? fmtMoney(saleAmount(s)) : ""}
-                  </span>
-                </li>
-              ))}
-              {point.sales.length > 6 && (
-                <li className="text-[11px] text-slate-400">
-                  + {point.sales.length - 6} autre{point.sales.length - 6 > 1 ? "s" : ""} vente{point.sales.length - 6 > 1 ? "s" : ""}
-                </li>
-              )}
-            </ul>
-          </div>
-        </Popup>
-      </CircleMarker>
-    </>
-  );
-};
 
 // ────────────────────────────────────────────────────────────────
 // Composant principal
 // ────────────────────────────────────────────────────────────────
 const ClientsMap = () => {
   const { points, loading, error, progress } = useGeocodedPoints();
+  const dark = useDark();
+  const [map, setMap] = useState(null);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState(null);
 
   // Haystack normalisé par client, mémoïsé une fois par changement de points.
   const searchablePoints = useMemo(
@@ -559,7 +557,6 @@ const ClientsMap = () => {
     return searchablePoints
       .filter(({ point, haystack }) => {
         if (filter !== "all" && statusOf(point.sales) !== filter) return false;
-        if (!tokens.length) return true;
         return tokens.every((t) => haystack.includes(t));
       })
       .map(({ point }) => point);
@@ -580,38 +577,48 @@ const ClientsMap = () => {
     return { revenue, projects, clients: points.length };
   }, [points]);
 
-  const resetFilters = useCallback(() => { setFilter("all"); setSearch(""); }, []);
+  const resetFilters = () => { setFilter("all"); setSearch(""); };
+
+  // Depuis la liste : la carte va jusqu'au client, décalée pour laisser la place au panneau, puis sa fiche s'ouvre
+  const pick = (p) => {
+    if (!map) return;
+    const zoom = Math.max(map.getZoom(), GROUP_MAX_ZOOM + 1);
+    const center = map.unproject(map.project([p.lat, p.lng], zoom).subtract([panelSpace(map) / 2, 90]), zoom);
+    setSelected(null);
+    map.once("moveend", () => setSelected(p));
+    map.flyTo(center, zoom, { duration: 0.8 });
+  };
+
   const isEmpty = !loading && !error && points.length > 0 && visiblePoints.length === 0;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-30px)]">
-      <MapHeader
+    <div className="adat adat-map">
+      {loading && <MapOverlay><Loading>Chargement des ventes…</Loading></MapOverlay>}
+      {error && <MapOverlay><div style={{ padding: "20px 0" }}><ErrorNote>Erreur : {error}</ErrorNote></div></MapOverlay>}
+      {isEmpty && (
+        <MapOverlay>
+          <Empty title="Aucun client à afficher" action={<Button variant="pri" icon="reset" onClick={resetFilters}>Réinitialiser</Button>}>
+            Essayez un autre filtre ou une autre recherche.
+          </Empty>
+        </MapOverlay>
+      )}
+
+      <MapPanel
+        totals={totals}
+        stats={stats}
+        progress={progress}
         search={search}
         onSearch={setSearch}
-        totalRevenue={totals.revenue}
-        totalClients={totals.clients}
-        totalProjects={totals.projects}
-        progress={progress}
+        filter={filter}
+        onFilter={setFilter}
+        points={visiblePoints}
+        selected={selected}
+        onPick={pick}
       />
 
-      <div className="flex-1 relative">
-        {loading && <LoadingOverlay />}
-        {error && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[500] bg-red-100 border border-red-300 text-red-700 rounded-md px-3 py-1 text-sm shadow-sm">
-            Erreur : {error}
-          </div>
-        )}
-
-        <MapLegend
-          stats={stats}
-          total={points.length}
-          filter={filter}
-          onFilter={setFilter}
-        />
-
-        {isEmpty && <EmptyOverlay onReset={resetFilters} />}
-
+      <div className="isolate h-full">
         <MapContainer
+          ref={setMap}
           center={IDF_CENTER}
           zoom={IDF_ZOOM}
           minZoom={IDF_MIN_ZOOM}
@@ -621,21 +628,21 @@ const ClientsMap = () => {
           worldCopyJump={false}
           scrollWheelZoom
           zoomControl={false}
-          style={{ height: "100%", width: "100%", background: "#eef3f7" }}
+          style={{ height: "100%", width: "100%" }}
         >
           <TileLayer
+            key={dark ? "dark" : "light"}
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=cb1_2uvr_1_537408c7041d79b8f8111284"
+            url={tileUrl(dark)}
+            className={dark ? "adat-tiles-dark" : "adat-tiles"}
             subdomains="abcd"
             maxZoom={IDF_MAX_ZOOM}
-            bounds={IDF_BOUNDS}
           />
-          <ZoomControl position="bottomright" />
-          <FitBounds points={visiblePoints} />
-
-          {visiblePoints.map((p) => (
-            <ClientMarker key={p.key} point={p} />
-          ))}
+          <ZoomControl position="bottomright" zoomInTitle="Zoomer" zoomOutTitle="Dézoomer" />
+          <KeepSize />
+          <FitOnce points={points} ready={progress.total > 0 && progress.done >= progress.total} />
+          <Markers points={visiblePoints} selected={selected} onSelect={setSelected} />
+          {selected && <ClientPopup key={selected.key} point={selected} onClose={() => setSelected((s) => (s?.key === selected.key ? null : s))} />}
         </MapContainer>
       </div>
     </div>

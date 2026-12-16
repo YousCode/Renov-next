@@ -60,8 +60,27 @@ async function handler(req, res) {
       capture(error);
       return res.status(500).send({ ok: false, code: 'SERVER_ERROR' });
     }
+  } else if (req.method === 'DELETE') {
+    // Suppression d'un compte : admins uniquement. Les ventes ne sont pas touchées.
+    try {
+      // Le rôle du jeton peut dater de plusieurs jours : on le revérifie en base avant une action définitive
+      const actor = await User.findById(req.user._id).select('role');
+      if (actor?.role !== 'admin') return res.status(403).send({ ok: false, code: 'FORBIDDEN' });
+      if (isSelf) return res.status(400).send({ ok: false, code: 'SELF_DELETE' });
+
+      const target = await User.findById(id).select('role');
+      if (!target) return res.status(404).send({ ok: false, code: 'USER_NOT_FOUND' });
+      if (target.role === 'admin' && (await User.countDocuments({ role: 'admin' })) <= 1) {
+        return res.status(400).send({ ok: false, code: 'LAST_ADMIN' });
+      }
+      await User.findByIdAndDelete(id);
+      return res.status(200).send({ ok: true });
+    } catch (error) {
+      capture(error);
+      return res.status(500).send({ ok: false, code: 'SERVER_ERROR' });
+    }
   } else {
-    res.setHeader('Allow', ['GET', 'PUT']);
+    res.setHeader('Allow', ['GET', 'PUT', 'DELETE']);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 }

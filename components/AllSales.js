@@ -1,29 +1,17 @@
 "use client";
 
 // --------------------------------------------
-// AllSalesImproved.jsx – version sans la colonne « MONTANT »
+// Toutes les ventes (tableau « Tous les clients ») – habillage : kit ADAT (components/adat/ui.js)
 // --------------------------------------------
 
-import React, {
-  useState,
-  useEffect,
-  useMemo,
-  useCallback,
-} from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faEdit,
-  faFile,
-  faTrash,
-  faCopy,
-  faDownload,
-  faTimes,
-} from "@fortawesome/free-solid-svg-icons";
-import Confetti from "react-confetti";
-import useWindowSize from "react-use/lib/useWindowSize";
 import { toast } from "react-toastify";
-import clsx from "clsx";
+import {
+  Page, Card, Button, Segmented, Field, SearchInput, Kpi, KpiSkeleton, TableSkeleton, Empty, ErrorNote, Dialog,
+} from "./adat/ui";
+import { keepCopiedSale } from "./adat/clip";
+import { copyRich, tableHtml, tableText, xlsxBlob, download } from "./adat/excel";
 
 // -----------------------------------------------
 // Constantes & Helpers
@@ -57,14 +45,12 @@ const formatNumber = (value) => {
   }).format(number);
 };
 
+const euros = (n) => new Intl.NumberFormat("fr-FR",{ style:"currency",currency:"EUR",maximumFractionDigits:0 }).format(n);
+
 function calculateCommission(sale) {
   const caHT = parseFloat(sale["MONTANT HT"]) || 0;
   const percent = { T1: 0.2, T2: 0.17, T3: 0.15, T4: 0.12, T5: 0.1, T6: 0.06 }[sale["BAREME COM"]] ?? 0.1;
   return (caHT * percent).toFixed(2);
-}
-
-function getBaremeBgColor(b) {
-  return { T1:"bg-green-300",T2:"bg-blue-300",T3:"bg-purple-300",T4:"bg-yellow-300",T6:"bg-red-300" }[b] || "";
 }
 
 const parseTVA = (raw) => {
@@ -105,204 +91,159 @@ function processSalesData(salesData) {
 }
 
 // ------------------------------------------------------------------
-// Loader
+// Colonnes : une seule définition pour l'écran, la copie et le fichier Excel
 // ------------------------------------------------------------------
-const Loader = () => (
-  <div className="flex items-center justify-center py-8">
-    <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-600" />
-  </div>
-);
+// Couleurs de l'échelle de commission (T5 reste neutre)
+const BAREME_COLORS = { T1:"#C6EFD0",T2:"#CFE0FC",T3:"#E6D5FB",T4:"#F7EBB5",T6:"#F9CFCF" };
+
+const col = (key,label,width,type="text",more={}) => ({ key,label,width,type,value:s=>s[key],...more });
+
+const COLUMNS_ALL = [
+  col("DATE DE VENTE","Date",100,"date"),
+  col("NOM DU CLIENT","Client",150),
+  col("prenom","Prénom",95),
+  col("NUMERO BC","N° BC",85),
+  col("ADRESSE DU CLIENT","Adresse",205),
+  col("CODE INTERP etage","Code / étage",110),
+  col("VILLE","Ville",125),
+  col("CP","CP",68),
+  col("TELEPHONE","Téléphone",108),
+  col("VENDEUR","Vendeur",125),
+  col("DESIGNATION","Désignation",210),
+  col("TAUX TVA","TVA",65),
+  col("MONTANT TTC","Montant TTC",125,"eur"),
+  col("MONTANT HT","Montant HT",125,"eur"),
+  col("PREVISION CHANTIER","Prévision",105,"date"),
+  col("OBSERVATION","Observation",260),
+];
+const COLUMNS_MONTH = [
+  ...["DATE DE VENTE","NOM DU CLIENT","VENDEUR","NUMERO BC","DESIGNATION","MONTANT TTC","TAUX TVA","MONTANT HT"]
+    .map(k=>COLUMNS_ALL.find(c=>c.key===k)),
+  col("BAREME COM","Barème",85,"text",{ fill:s=>BAREME_COLORS[s["BAREME COM"]] }),
+  col("MONTANT COMMISSIONS","Commission",125,"eur"),
+];
+
+const isCancelled = (sale) => normalizeString(sale.ETAT).startsWith("annule");
+const toneOf = (sale) =>
+  isCancelled(sale) ? "bad" : !sale["ADRESSE DU CLIENT"] || !sale.VILLE ? "warn" : undefined;
+
+const display = (c,sale) => {
+  const v = c.value(sale);
+  return c.type==="date" ? formatDate(v) : c.type==="eur" ? formatNumber(parseFloat(v)||0) : v;
+};
+
+const paidPercent = (sale) => {
+  const ttc = parseFloat(sale["MONTANT TTC"])||0;
+  const paid = (sale.payments||[]).reduce((s,p)=>s+(parseFloat(p.montant)||0),0);
+  return ttc>0 ? Math.min(100,paid/ttc*100) : 0;
+};
 
 // ------------------------------------------------------------------
-// Barre de filtres & contrôles
+// Tableau des ventes : tri au clic sur un titre, paiements au double-clic sur une ligne
 // ------------------------------------------------------------------
-const FiltersBar = ({
-  showAllSales,toggleShowAll,
-  searchTerm,onSearchChange,
-  sortField,setSortField,
-  sortOrder,setSortOrder,
-  copyCSV,downloadCSV,
-  selectedMonth,setSelectedMonth,
-  selectedYear,setSelectedYear,
-}) => (
-  <div className="flex flex-col items-center w-full mb-2 text-[10px]">
-    <div className="flex flex-wrap items-center justify-center gap-1 mb-1">
-      <button type="button" onClick={toggleShowAll} className="px-2 py-1 bg-blue-500 text-white rounded">
-        {showAllSales ? "Afficher mensuelles" : "Afficher toutes"}
-      </button>
-      <input
-        value={searchTerm} onChange={onSearchChange}
-        placeholder="Rechercher"
-        className="w-40 p-1 border border-gray-300 rounded"
-        aria-label="Rechercher"
-      />
-      <select value={sortField} onChange={e=>setSortField(e.target.value)} className="p-1 border rounded">
-        {["DATE DE VENTE","NOM DU CLIENT","MONTANT HT","MONTANT TTC","VENDEUR","DESIGNATION","PREVISION CHANTIER"]
-          .map(f=>(<option key={f} value={f}>{f}</option>))}
-      </select>
-      <select value={sortOrder} onChange={e=>setSortOrder(e.target.value)} className="p-1 border rounded">
-        <option value="asc">Asc</option><option value="desc">Desc</option>
-      </select>
-      <button type="button" onClick={copyCSV} className="px-2 py-1 bg-purple-500 text-white rounded" title="Copier CSV">
-        <FontAwesomeIcon icon={faCopy}/>
-      </button>
-      <button type="button" onClick={downloadCSV} className="px-2 py-1 bg-green-500 text-white rounded" title="Télécharger CSV">
-        <FontAwesomeIcon icon={faDownload}/>
-      </button>
+const SalesTable = ({ sales,columns,sort,onSort,onDoubleClick,onEdit,onDetails,onCopy,onHide }) => {
+  // Cmd/Ctrl + C sur plusieurs lignes sélectionnées : mêmes colonnes et même style que le bouton Copier
+  const onCopyRows = (e)=>{
+    const sel = window.getSelection();
+    if(!sel || sel.isCollapsed) return;
+    const picked = [...e.currentTarget.querySelectorAll("tbody tr")].flatMap((tr,i)=>sel.containsNode(tr,true)?[sales[i]]:[]);
+    if(picked.length<2) return;
+    const head = sel.containsNode(e.currentTarget.querySelector("thead"),true);
+    e.preventDefault();
+    e.clipboardData.setData("text/html",tableHtml(columns,picked,toneOf,head));
+    e.clipboardData.setData("text/plain",tableText(columns,picked,head));
+  };
+
+  return (
+    <div className="adat-tblwrap tall">
+      <table className="adat-tbl sales" style={{ minWidth:columns.reduce((w,c)=>w+c.width,164), "--c1":`${columns[0].width}px` }} onCopy={onCopyRows}>
+        <colgroup>
+          {columns.map(c=><col key={c.key} style={{ width:c.width }}/>)}
+          <col style={{ width:164 }}/>
+        </colgroup>
+        <thead>
+          <tr>
+            {columns.map(c=>(
+              <th key={c.key} className={c.type==="eur"?"num":undefined} aria-sort={sort.key===c.key ? (sort.dir==="asc"?"ascending":"descending") : undefined}>
+                <button type="button" onClick={()=>onSort(c.key)} title={`Trier par ${c.label.toLowerCase()}`}>
+                  {c.label}<i aria-hidden="true">{sort.key===c.key ? (sort.dir==="asc"?"↑":"↓") : ""}</i>
+                </button>
+              </th>
+            ))}
+            <th className="act"><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {sales.map(sale=>{
+            const paid = paidPercent(sale);
+            return (
+              <tr key={sale._id} className={toneOf(sale)} onDoubleClick={()=>onDoubleClick(sale)}>
+                {columns.map(c=>{
+                  const v = display(c,sale);
+                  const fill = c.fill?.(sale);
+                  return (
+                    <td key={c.key} className={c.type==="eur"?"num":undefined} title={c.type==="text" && v ? String(v) : undefined}>
+                      {c.key==="BAREME COM"
+                        ? <span className="adat-chip" style={fill && { background:fill, color:"#1d1d1f" }}>{v}</span>
+                        : v}
+                      {c.key==="MONTANT TTC" && paid>0 && (
+                        <span className="adat-prog" style={{ height:3, marginTop:3 }} title={`Payé : ${Math.round(paid)} %`}><i style={{ width:`${paid}%` }}/></span>
+                      )}
+                    </td>
+                  );
+                })}
+                <td className="act">
+                  <div>
+                    <Button size="sm" icon="edit" label="Modifier" onClick={()=>onEdit(sale)}/>
+                    <Button size="sm" icon="file" label="Détails" onClick={()=>onDetails(sale)}/>
+                    <Button size="sm" icon="copy" label="Copier la ligne" onClick={()=>onCopy(sale)}/>
+                    <Button size="sm" icon="hide" label="Cacher" onClick={()=>onHide(sale)}/>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!sales.length && <Empty title="Aucune vente à afficher" />}
     </div>
-
-    {!showAllSales && (
-      <div className="flex gap-1 flex-wrap justify-center">
-        {months.map((m,i)=>(
-          <button type="button" key={m} onClick={()=>setSelectedMonth(i)}
-            className={clsx("px-1 py-1 rounded whitespace-nowrap",
-              selectedMonth===i?"bg-blue-500 text-white":"bg-gray-600 text-white")}>
-            {m}
-          </button>
-        ))}
-        <select value={selectedYear} onChange={e=>setSelectedYear(+e.target.value)} className="p-1 bg-gray-600 text-white rounded">
-          {Array.from({length:10},(_,k)=>new Date().getFullYear()-k).map(y=>(
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-      </div>
-    )}
-  </div>
-);
+  );
+};
 
 // ------------------------------------------------------------------
-// Tableau des ventes
+// Choix des colonnes : l'écran, la copie et le fichier Excel suivent
 // ------------------------------------------------------------------
-const SalesTable = ({
-  sales,showAllSales,onDoubleClick,onEdit,onDetails,onCopy,onHide,
-}) => (
-  <div className="w-full overflow-x-auto mb-8 text-[10px]">
-    <table className="min-w-full bg-white text-gray-800">
-      <thead className="bg-gray-700 text-white">
-        {showAllSales ? (
-          <tr>{[
-            "DATE DE VENTE","NOM DU CLIENT","prenom","NUMERO BC","ADRESSE DU CLIENT",
-            "CODE INTERP etage","VILLE","CP","TELEPHONE","VENDEUR",
-            "DESIGNATION","TAUX TVA","MONTANT TTC","MONTANT HT",
-            "PREVISION CHANTIER","OBSERVATION","Actions",
-          ].map(h=><th key={h} className="border px-1 py-1">{h}</th>)}</tr>
-        ) : (
-          <tr>{[
-            "Date vente","Client","VENDEUR","BC","désignation produit",
-            "Montant vente TTC (€)","TVA","CA HT (€)","Barème COM",
-            "Montant commissions en €","Actions",
-          ].map(h=><th key={h} className="border px-1 py-1">{h}</th>)}</tr>
-        )}
-      </thead>
-      <tbody>
-        {sales.map((sale)=>{
-          const cancelled = normalizeString(sale.ETAT)==="annule";
-          const warnAddr  = !sale["ADRESSE DU CLIENT"] || !sale.VILLE;
-          const rowClass  = clsx({"bg-red-200 animate-pulse":cancelled,"animate-pulse bg-yellow-100":warnAddr});
-          const ttc = parseFloat(sale["MONTANT TTC"])||0,
-                ht  = parseFloat(sale["MONTANT HT"]) ||0;
-          const paid = (sale.payments||[]).reduce((s,p)=>s+parseFloat(p.montant||0),0);
-          const progress = ttc>0?paid/ttc*100:0;
-
+const ColumnsDialog = ({ columns,hidden,onChange,onClose }) => {
+  const shown = columns.filter(c=>!hidden.includes(c.key)).length;
+  return (
+    <Dialog
+      title="Colonnes affichées" sub="La copie et le fichier Excel reprennent les mêmes colonnes."
+      onClose={onClose}
+      footer={<>
+        <Button onClick={()=>onChange([])}>Tout afficher</Button>
+        <Button variant="pri" onClick={onClose}>Terminé</Button>
+      </>}
+    >
+      <div className="adat-checks">
+        {columns.map(c=>{
+          const on = !hidden.includes(c.key);
           return (
-            <tr key={sale._id} className={`${rowClass} hover:bg-gray-100`} onDoubleClick={()=>onDoubleClick(sale)}>
-              {showAllSales ? (
-                <>
-                  <td className="border px-1 py-1">{formatDate(sale["DATE DE VENTE"])}</td>
-                  <td className="border px-1 py-1">{sale["NOM DU CLIENT"]}</td>
-                  <td className="border px-1 py-1">{sale["prenom"]||""}</td>
-                  <td className="border px-1 py-1">{sale["NUMERO BC"]}</td>
-                  <td className="border px-1 py-1">{sale["ADRESSE DU CLIENT"]}</td>
-                  <td className="border px-1 py-1">{sale["CODE INTERP etage"]}</td>
-                  <td className="border px-1 py-1">{sale["VILLE"]}</td>
-                  <td className="border px-1 py-1">{sale["CP"]}</td>
-                  <td className="border px-1 py-1">{sale["TELEPHONE"]}</td>
-                  <td className="border px-1 py-1">{sale["VENDEUR"]}</td>
-                  <td className="border px-1 py-1">{sale["DESIGNATION"]}</td>
-                  <td className="border px-1 py-1">{sale["TAUX TVA"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ttc)}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ht)}</td>
-                  <td className="border px-1 py-1">{sale["PREVISION CHANTIER"]?formatDate(sale["PREVISION CHANTIER"]):""}</td>
-                  <td className="border px-1 py-1">{sale["OBSERVATION"]}</td>
-                  <td className="border px-1 py-1"><ActionButtons sale={sale} {...{onEdit,onDetails,onCopy,onHide}}/></td>
-                </>
-              ) : (
-                <>
-                  <td className="border px-1 py-1 relative">
-                    {formatDate(sale["DATE DE VENTE"])}
-                    <div className="absolute bottom-0 left-0 w-full h-1 bg-gray-300">
-                      <div className="bg-green-500 h-1" style={{width:`${progress}%`}}/>
-                    </div>
-                  </td>
-                  <td className="border px-1 py-1">{sale["NOM DU CLIENT"]}</td>
-                  <td className="border px-1 py-1">{sale["VENDEUR"]}</td>
-                  <td className="border px-1 py-1">{sale["NUMERO BC"]}</td>
-                  <td className="border px-1 py-1">{sale["DESIGNATION"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ttc)}</td>
-                  <td className="border px-1 py-1">{sale["TAUX TVA"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(ht)}</td>
-                  <td className={`border px-1 py-1 ${getBaremeBgColor(sale["BAREME COM"])}`}>{sale["BAREME COM"]}</td>
-                  <td className="border px-1 py-1 text-right">{formatNumber(sale["MONTANT COMMISSIONS"])}</td>
-                  <td className="border px-1 py-1"><ActionButtons sale={sale} {...{onEdit,onDetails,onCopy,onHide}}/></td>
-                </>
-              )}
-            </tr>
+            <label key={c.key}>
+              <input type="checkbox" checked={on} disabled={on && shown===1}
+                     onChange={()=>onChange(on ? [...hidden,c.key] : hidden.filter(k=>k!==c.key))}/>
+              {c.label}
+            </label>
           );
         })}
-      </tbody>
-    </table>
-  </div>
-);
+      </div>
+    </Dialog>
+  );
+};
 
 // ------------------------------------------------------------------
-// Totaux (TTC & HT uniquement)
-// ------------------------------------------------------------------
-const TotalsRow = ({ showAllSales,totalTTC,totalHT }) => (
-  <tr className="bg-gray-200 font-bold">
-    {showAllSales ? (
-      <>
-        <td colSpan={12} className="border px-1 py-1 text-right">Totaux :</td>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalTTC)}</td>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalHT)}</td>
-        <td colSpan={3} className="border px-1 py-1"/>
-      </>
-    ) : (
-      <>
-        <td colSpan={5} className="border px-1 py-1 text-right">Totaux :</td>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalTTC)}</td>
-        <td className="border px-1 py-1"/>
-        <td className="border px-1 py-1 text-right">{formatNumber(totalHT)}</td>
-        <td colSpan={3} className="border px-1 py-1"/>
-      </>
-    )}
-  </tr>
-);
-
-// ------------------------------------------------------------------
-// Boutons d'actions
-// ------------------------------------------------------------------
-const ActionButtons = ({ sale,onEdit,onDetails,onCopy,onHide }) => (
-  <div className="flex justify-center gap-1">
-    <button type="button" onClick={()=>onEdit(sale)} className="px-1 py-1 bg-blue-500 text-white rounded" aria-label="Modifier">
-      <FontAwesomeIcon icon={faEdit}/>
-    </button>
-    <button type="button" onClick={()=>onDetails(sale)} className="px-1 py-1 bg-green-500 text-white rounded" aria-label="Détails">
-      <FontAwesomeIcon icon={faFile}/>
-    </button>
-    <button type="button" onClick={()=>onCopy(sale)} className="px-1 py-1 bg-purple-500 text-white rounded" aria-label="Copier">
-      <FontAwesomeIcon icon={faCopy}/>
-    </button>
-    <button type="button" onClick={()=>onHide(sale)} className="px-1 py-1 bg-red-500 text-white rounded" aria-label="Cacher">
-      <FontAwesomeIcon icon={faTrash}/>
-    </button>
-  </div>
-);
-
-// ------------------------------------------------------------------
-// Modal Paiements (inchangé sauf sécurisations mineures)
+// Boîte de dialogue Paiements
 // ------------------------------------------------------------------
 const PaymentModal = ({ sale,payments,setPayments,onClose,onSave }) => {
-  const { width,height } = useWindowSize();
   const [newPayment,setNewPayment] = useState({ amount:"",date:"",comment:"" });
   const [ocrLoading,setOcrLoading] = useState(false);
 
@@ -326,55 +267,78 @@ const PaymentModal = ({ sale,payments,setPayments,onClose,onSave }) => {
   const addPayment = ()=>{
     const amt = parseFloat(String(newPayment.amount).replace(",", "."));
     if(isNaN(amt)||!newPayment.date) return toast.error("Champs invalides");
-    setPayments(p=>[...p,{ id:Date.now(),montant:amt,date:newPayment.date,comment:newPayment.comment }]);
+    // Le parent attend la nouvelle liste, pas une fonction de mise à jour
+    setPayments([...payments,{ id:Date.now(),montant:amt,date:newPayment.date,comment:newPayment.comment }]);
     setNewPayment({ amount:"",date:"",comment:"" });
   };
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 text-[10px]">
-      <div className="bg-white w-11/12 md:w-2/3 lg:w-1/2 p-2 rounded-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-2">
-          <h2 className="text-xs font-bold">Paiements – {sale["NOM DU CLIENT"]}</h2>
-          <button type="button" onClick={onClose} aria-label="Fermer"><FontAwesomeIcon icon={faTimes}/></button>
-        </div>
+    <Dialog
+      size="lg"
+      title={`Paiements – ${sale["NOM DU CLIENT"]}`}
+      sub={`Total : ${formatNumber(totalAmount)} · Payé : ${formatNumber(totalPaid)}`}
+      onClose={onClose}
+      footer={<>
+        <Button icon="plus" onClick={addPayment}>Ajouter</Button>
+        <Button variant="pri" onClick={onSave}>Sauvegarder</Button>
+      </>}
+    >
+      <div className="adat-stack">
+        <span className="adat-prog" title={`Payé : ${Math.round(progress)} %`}>
+          <i style={{ width:`${Math.min(100,progress)}%` }}/>
+        </span>
 
-        <div className="mb-1 text-xs">
-          <p>Total : {formatNumber(totalAmount)}</p>
-          <p>Payé : {formatNumber(totalPaid)}</p>
-          <div className="w-full h-2 bg-gray-200 rounded">
-            <div className="h-2 bg-green-500 rounded" style={{width:`${progress}%`}}/>
+        <section>
+          <div className="adat-ct" style={{ marginBottom:4 }}><h2>Historique</h2></div>
+          {payments.length ? (
+            <ul className="adat-list">
+              {payments.map((p,i)=>(
+                <li key={p.id ?? i}>
+                  <div className="adat-li">
+                    <span className="t">
+                      <b>{formatNumber(p.montant)}</b>
+                      {p.comment && <small style={{ whiteSpace:"normal" }}>{p.comment}</small>}
+                    </span>
+                    <span className="adat-mute">{formatDate(p.date)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="adat-mute">Aucun paiement.</p>}
+        </section>
+
+        <section>
+          <div className="adat-ct"><h2>Nouveau paiement</h2></div>
+          <div className="adat-form">
+            <Field label="Montant">
+              <input type="number" step="0.01" className="adat-inp num" value={newPayment.amount}
+                     onChange={e=>setNewPayment(p=>({...p,amount:e.target.value}))}/>
+            </Field>
+            <Field label="Date">
+              <input type="date" className="adat-inp" value={newPayment.date}
+                     onChange={e=>setNewPayment(p=>({...p,date:e.target.value}))}/>
+            </Field>
+            <Field label="Commentaire" all>
+              <textarea className="adat-inp" value={newPayment.comment}
+                        onChange={e=>setNewPayment(p=>({...p,comment:e.target.value}))}/>
+            </Field>
+            <Field label="Photo du justificatif" all hint={ocrLoading ? "Analyse OCR…" : "Le montant est lu sur l'image."}>
+              <input type="file" accept="image/*" className="adat-inp" style={{ paddingTop:6 }} onChange={handleImageUpload}/>
+            </Field>
           </div>
-        </div>
-
-        <div className="mb-2">
-          <h3 className="font-semibold">Historique :</h3>
-          {payments.length
-            ? <ul className="list-disc ml-4">{payments.map(p=><li key={p.id}>{formatDate(p.date)} – {formatNumber(p.montant)} {p.comment&&`(${p.comment})`}</li>)}</ul>
-            : <p>Aucun paiement.</p>}
-        </div>
-
-        <div className="space-y-1">
-          <input type="number" step="0.01" value={newPayment.amount} onChange={e=>setNewPayment(p=>({...p,amount:e.target.value}))}
-                 placeholder="Montant" className="p-1 border rounded w-full"/>
-          <input type="date" value={newPayment.date} onChange={e=>setNewPayment(p=>({...p,date:e.target.value}))}
-                 className="p-1 border rounded w-full"/>
-          <textarea value={newPayment.comment} onChange={e=>setNewPayment(p=>({...p,comment:e.target.value}))}
-                    placeholder="Commentaire" className="p-1 border rounded w-full"/>
-          <input type="file" accept="image/*" onChange={handleImageUpload}/>
-          {ocrLoading&&<span>Analyse OCR…</span>}
-          <button type="button" onClick={addPayment} className="px-2 py-1 bg-green-600 text-white rounded">Ajouter</button>
-        </div>
-
-        <button type="button" onClick={onSave} className="mt-2 px-2 py-1 bg-blue-600 text-white rounded">Sauvegarder</button>
+        </section>
       </div>
-      <Confetti width={width} height={height} recycle={false} numberOfPieces={150}/>
-    </div>
+    </Dialog>
   );
 };
 
 // ------------------------------------------------------------------
 // Composant principal
 // ------------------------------------------------------------------
+const readList = (key) => {
+  try{ return JSON.parse(localStorage.getItem(key)||"[]"); }catch{ return []; }
+};
+
 const AllSales = () => {
   const router = useRouter();
   const [sales,setSales] = useState([]);
@@ -382,13 +346,14 @@ const AllSales = () => {
   const [selectedMonth,setSelectedMonth] = useState(new Date().getMonth());
   const [selectedYear,setSelectedYear] = useState(new Date().getFullYear());
   const [searchTerm,setSearchTerm] = useState("");
-  const [sortField,setSortField] = useState("DATE DE VENTE");
-  const [sortOrder,setSortOrder] = useState("asc");
+  const [sort,setSort] = useState({ key:"DATE DE VENTE",dir:"asc" });
   const [currentPage,setCurrentPage] = useState(1);
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState(null);
   const [modalSale,setModalSale] = useState(null);
-  const [hiddenSales,setHiddenSales] = useState(()=>typeof window==="undefined"?[]:JSON.parse(localStorage.getItem("hiddenSales")||"[]"));
+  const [pickColumns,setPickColumns] = useState(false);
+  const [hiddenSales,setHiddenSales] = useState(()=>readList("hiddenSales"));
+  const [hiddenColumns,setHiddenColumns] = useState(()=>readList("ventesColonnesCachees"));
 
   // "version" force un rechargement (après sauvegarde) ; les setState n'ont lieu
   // qu'après la réponse réseau, jamais de façon synchrone dans l'effet
@@ -425,15 +390,26 @@ const AllSales = () => {
     return true;
   }),[sales,hiddenSales,showAllSales,selectedMonth,selectedYear,searchTerm]);
 
-  const sortedSales = useMemo(()=>[...filteredSales].sort((a,b)=>{
-    let A=a[sortField], B=b[sortField];
-    if(sortField.includes("DATE")){ A=new Date(A||0); B=new Date(B||0); }
-    else if(sortField.includes("MONTANT")){ A=parseFloat(A)||0; B=parseFloat(B)||0; }
-    else{ A=normalizeString(A); B=normalizeString(B);}
-    if(A<B) return sortOrder==="asc"?-1:1;
-    if(A>B) return sortOrder==="asc"?1:-1;
-    return 0;
-  }),[filteredSales,sortField,sortOrder]);
+  const allColumns = showAllSales ? COLUMNS_ALL : COLUMNS_MONTH;
+  const columns = useMemo(()=>{
+    const shown = allColumns.filter(c=>!hiddenColumns.includes(c.key));
+    return shown.length ? shown : allColumns;
+  },[allColumns,hiddenColumns]);
+
+  const sortedSales = useMemo(()=>{
+    const c = [...COLUMNS_ALL,...COLUMNS_MONTH].find(x=>x.key===sort.key);
+    const rank = (s)=>{
+      const v = c.value(s);
+      if(c.type==="date") return new Date(v||0).getTime()||0;
+      if(c.type==="eur") return parseFloat(v)||0;
+      return normalizeString(v);
+    };
+    const way = sort.dir==="asc" ? 1 : -1;
+    return filteredSales
+      .map(s=>[rank(s),s])
+      .sort(([a],[b])=>way*(typeof a==="string" ? a.localeCompare(b,"fr",{ numeric:true }) : a-b))
+      .map(([,s])=>s);
+  },[filteredSales,sort]);
 
   const paginatedSales = useMemo(()=>{
     const start=(currentPage-1)*ITEMS_PER_PAGE;
@@ -442,16 +418,18 @@ const AllSales = () => {
 
   const totalPages = Math.max(1,Math.ceil(sortedSales.length/ITEMS_PER_PAGE));
 
-  // Totaux (TTC & HT)
-  const [totalTTC,totalHT] = useMemo(()=>{
-    let ttc=0,ht=0;
-    paginatedSales.forEach(s=>{
-      if(normalizeString(s.ETAT)==="annule") return;
-      ttc+=parseFloat(s["MONTANT TTC"])||0;
-      ht +=parseFloat(s["MONTANT HT"]) ||0;
+  // Totaux de toutes les ventes affichées, hors annulées
+  const totals = useMemo(()=>{
+    const t={ ttc:0,ht:0,com:0,valid:0,cancelled:0 };
+    sortedSales.forEach(s=>{
+      if(isCancelled(s)){ t.cancelled++; return; }
+      t.valid++;
+      t.ttc+=parseFloat(s["MONTANT TTC"])||0;
+      t.ht +=parseFloat(s["MONTANT HT"]) ||0;
+      t.com+=parseFloat(s["MONTANT COMMISSIONS"])||0;
     });
-    return [ttc,ht];
-  },[paginatedSales]);
+    return t;
+  },[sortedSales]);
 
   // Handlers
   const handleHideSale = (sale)=>{
@@ -463,23 +441,40 @@ const AllSales = () => {
     }
   };
 
+  const showHiddenSales = ()=>{
+    setHiddenSales([]);
+    localStorage.removeItem("hiddenSales");
+  };
+
+  const changeColumns = (keys)=>{
+    setHiddenColumns(keys);
+    localStorage.setItem("ventesColonnesCachees",JSON.stringify(keys));
+  };
+
+  const changeSort = (key)=>{
+    setSort(s=>({ key,dir:s.key===key && s.dir==="asc" ? "desc" : "asc" }));
+    setCurrentPage(1);
+  };
+
+  const period = showAllSales ? "Toutes les ventes" : `${months[selectedMonth]} ${selectedYear}`;
+
+  // Une ligne : mise en forme dans Excel, et à coller dans le planning du CRM
   const handleCopySale = (sale)=>{
-    const txt = `Date : ${formatDate(sale["DATE DE VENTE"])}\nClient : ${sale["NOM DU CLIENT"]}\nMontant TTC : ${formatNumber(sale["MONTANT TTC"])}`;
-    navigator.clipboard.writeText(txt).then(()=>toast.success("Copié !"));
+    const txt = tableText(columns,[sale],false);
+    keepCopiedSale(sale,txt);
+    copyRich(tableHtml(columns,[sale],toneOf,false),txt)
+      .then(()=>toast.success("Ligne copiée : collez-la dans Excel ou dans le planning"),()=>toast.error("Copie impossible"));
   };
 
-  const handleCopyCSV = ()=>{
-    if(!paginatedSales.length) return toast.info("Rien à copier");
-    const fields=["DATE DE VENTE","NOM DU CLIENT","MONTANT TTC","MONTANT HT"];
-    const csv=[fields.join(";"),...paginatedSales.map(s=>fields.map(f=>s[f]||"").join(";"))].join("\n");
-    navigator.clipboard.writeText(csv).then(()=>toast.success("CSV copié"));
+  const handleCopyTable = ()=>{
+    if(!sortedSales.length) return toast.info("Rien à copier");
+    copyRich(tableHtml(columns,sortedSales,toneOf),tableText(columns,sortedSales))
+      .then(()=>toast.success(`${sortedSales.length} ventes copiées : collez dans Excel`),()=>toast.error("Copie impossible"));
   };
 
-  const handleDownloadCSV = ()=>{
-    if(!paginatedSales.length) return toast.info("Rien à télécharger");
-    const blob=new Blob([paginatedSales.map(s=>Object.values(s).join(";")).join("\n")],{type:"text/csv;charset=utf-8;"});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement("a"); a.href=url; a.download="ventes.csv"; a.click(); URL.revokeObjectURL(url);
+  const handleDownload = ()=>{
+    if(!sortedSales.length) return toast.info("Rien à télécharger");
+    download(xlsxBlob(columns,sortedSales,toneOf,period),`Renov Habitat - ${period}.xlsx`);
   };
 
   const handleSaveModalSale = async ()=>{
@@ -497,48 +492,84 @@ const AllSales = () => {
   // ----------------------------------------------------------------
   // Render
   // ----------------------------------------------------------------
-  if(loading) return <Loader/>;
-  if(error)  return <p className="text-red-600">Erreur : {error}</p>;
+  if(loading) return (
+    <Page width="full" title="Toutes les ventes" sub="Chargement des ventes…" back>
+      <div className="adat-stack"><KpiSkeleton/><TableSkeleton rows={12}/></div>
+    </Page>
+  );
+  if(error)  return <Page width="full" title="Toutes les ventes" back><ErrorNote>Erreur : {error}</ErrorNote></Page>;
+
+  const plural = (n,one,many)=>`${n.toLocaleString("fr-FR")} ${n>1?many:one}`;
 
   return (
-    <div className="min-h-screen bg-gray-800 text-[10px] p-2 flex flex-col items-center">
-      <button type="button" onClick={()=>router.back()} className="mb-1 px-2 py-1 bg-gray-700 text-white rounded">Retour</button>
-
-      <FiltersBar
-        showAllSales={showAllSales}
-        toggleShowAll={()=>{ setShowAllSales(v=>!v); setCurrentPage(1); }}
-        searchTerm={searchTerm}
-        onSearchChange={e=>{setSearchTerm(e.target.value); setCurrentPage(1);}}
-        sortField={sortField} setSortField={(v)=>{ setSortField(v); setCurrentPage(1); }}
-        sortOrder={sortOrder} setSortOrder={(v)=>{ setSortOrder(v); setCurrentPage(1); }}
-        copyCSV={handleCopyCSV} downloadCSV={handleDownloadCSV}
-        selectedMonth={selectedMonth} setSelectedMonth={(m)=>{ setSelectedMonth(m); setCurrentPage(1); }}
-        selectedYear={selectedYear} setSelectedYear={(y)=>{ setSelectedYear(y); setCurrentPage(1); }}
-      />
-
-      <SalesTable
-        sales={paginatedSales} showAllSales={showAllSales}
-        onDoubleClick={setModalSale}
-        onEdit={s=>router.push(`/sales/edit/${s._id}`)}
-        onDetails={s=>router.push(`/file/details/${s._id}`)}
-        onCopy={handleCopySale} onHide={handleHideSale}
-      />
-
-      {/* Pagination */}
-      {totalPages>1 && (
-        <div className="flex gap-1 mb-2">
-          <button type="button" disabled={currentPage===1} onClick={()=>setCurrentPage(p=>p-1)}
-                  className="px-2 py-1 bg-gray-600 text-white rounded disabled:opacity-50">←</button>
-          <span className="self-center text-white">{currentPage} / {totalPages}</span>
-          <button type="button" disabled={currentPage===totalPages} onClick={()=>setCurrentPage(p=>p+1)}
-                  className="px-2 py-1 bg-gray-600 text-white rounded disabled:opacity-50">→</button>
+    <Page
+      width="full" back title="Toutes les ventes"
+      sub={showAllSales ? "Toutes périodes" : period}
+      actions={<>
+        <Button icon="widgets" onClick={()=>setPickColumns(true)}>Colonnes</Button>
+        <Button icon="download" onClick={handleDownload}>Télécharger Excel</Button>
+        <Button variant="pri" icon="copy" onClick={handleCopyTable}>Copier pour Excel</Button>
+      </>}
+    >
+      <div className="adat-stack">
+        <div className="adat-grid">
+          <Kpi label="Chiffre d'affaires TTC" value={euros(totals.ttc)}>Hors ventes annulées</Kpi>
+          <Kpi label="Chiffre d'affaires HT" value={euros(totals.ht)}>Hors ventes annulées</Kpi>
+          <Kpi label="Ventes" value={totals.valid.toLocaleString("fr-FR")}>{plural(totals.cancelled,"annulée","annulées")} en plus</Kpi>
+          <Kpi label="Commissions" value={euros(totals.com)}>Selon le barème</Kpi>
         </div>
-      )}
 
-      {/* Totaux (table cachée pour alignement) */}
-      <table className="hidden" aria-hidden="true"><tbody>
-        <TotalsRow showAllSales={showAllSales} totalTTC={totalTTC} totalHT={totalHT}/>
-      </tbody></table>
+        <Card flush>
+          <div className="adat-bar">
+            <Segmented
+              label="Période affichée"
+              value={showAllSales ? "all" : "month"}
+              onChange={v=>{ setShowAllSales(v==="all"); if(v==="all" && !COLUMNS_ALL.some(c=>c.key===sort.key)) setSort({ key:"DATE DE VENTE",dir:"asc" }); setCurrentPage(1); }}
+              options={[["all","Toutes"],["month","Par mois"]]}
+            />
+            {!showAllSales && <>
+              <Segmented label="Mois" value={selectedMonth} onChange={m=>{ setSelectedMonth(m); setCurrentPage(1); }} options={months.map((m,i)=>[i,m])} />
+              <select value={selectedYear} onChange={e=>{ setSelectedYear(+e.target.value); setCurrentPage(1); }} className="adat-inp sm" style={{ width:"auto" }} aria-label="Année">
+                {Array.from({length:10},(_,k)=>new Date().getFullYear()-k).map(y=>(
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </>}
+            <SearchInput
+              value={searchTerm} onChange={e=>{ setSearchTerm(e.target.value); setCurrentPage(1); }}
+              placeholder="Client, téléphone, adresse, vendeur…" aria-label="Rechercher une vente"
+              style={{ flex:"0 1 300px", marginLeft:"auto" }}
+            />
+          </div>
+          <SalesTable
+            sales={paginatedSales} columns={columns} sort={sort} onSort={changeSort}
+            onDoubleClick={setModalSale}
+            onEdit={s=>router.push(`/sales/edit/${s._id}`)}
+            onDetails={s=>router.push(`/file/details/${s._id}`)}
+            onCopy={handleCopySale} onHide={handleHideSale}
+          />
+          <div className="adat-foot">
+            <span>{plural(sortedSales.length,"vente","ventes")}</span>
+            <span className="key bad">Annulée</span>
+            <span className="key warn">Adresse manquante</span>
+            <span className="hint">Double-clic sur une ligne : paiements</span>
+            {hiddenSales.length>0 && <Button size="sm" onClick={showHiddenSales}>Réafficher {plural(hiddenSales.length,"vente cachée","ventes cachées")}</Button>}
+          </div>
+        </Card>
+
+        {/* Pagination */}
+        {totalPages>1 && (
+          <div className="flex items-center justify-center gap-2">
+            <Button size="sm" icon="prev" label="Page précédente" disabled={currentPage===1} onClick={()=>setCurrentPage(p=>p-1)}/>
+            <span className="adat-mute">{currentPage} / {totalPages}</span>
+            <Button size="sm" icon="next" label="Page suivante" disabled={currentPage===totalPages} onClick={()=>setCurrentPage(p=>p+1)}/>
+          </div>
+        )}
+      </div>
+
+      {pickColumns && (
+        <ColumnsDialog columns={allColumns} hidden={hiddenColumns} onChange={changeColumns} onClose={()=>setPickColumns(false)}/>
+      )}
 
       {modalSale && (
         <PaymentModal
@@ -549,7 +580,7 @@ const AllSales = () => {
           onSave={handleSaveModalSale}
         />
       )}
-    </div>
+    </Page>
   );
 };
 

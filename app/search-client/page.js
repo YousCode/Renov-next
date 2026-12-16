@@ -2,6 +2,7 @@
 
 import { Suspense } from 'react';
 import Navbar from '@/components/Navbar';
+import { Loading, Page } from '@/components/adat/ui';
 import SearchClient from '../../components/SearchClient';
 
 const SearchClientPage = () => {
@@ -9,7 +10,7 @@ const SearchClientPage = () => {
     <>
       <Navbar />
       {/* SearchClient lit l'URL (useSearchParams) : Suspense requis pour le prerender */}
-      <Suspense fallback={null}>
+      <Suspense fallback={<Page title="Fiches clients" back><Loading /></Page>}>
         <SearchClient />
       </Suspense>
     </>

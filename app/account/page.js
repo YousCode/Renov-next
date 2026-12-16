@@ -4,10 +4,7 @@ import { toast } from "react-toastify";
 import { useSelector } from "react-redux";
 import API from "@/services/api";
 import Navbar from "@/components/Navbar";
-
-const inputClass =
-  "bg-app-card-secondary border-transparent rounded w-full text-sm font-bold text-black placeholder:text-details-secondary px-4 h-11";
-const labelClass = "text-xxs font-bold text-details-secondary block";
+import { Button, Card, Field, FormSkeleton, Page } from "@/components/adat/ui";
 
 // Le formulaire est monté avec `key={user._id}` : il s'initialise depuis l'utilisateur
 // courant sans effet de synchronisation, et se réinitialise si l'utilisateur change.
@@ -55,81 +52,70 @@ function AccountForm({ user }) {
   };
 
   return (
-    <section className="relative">
-      <h2 className="text-2xl font-bold text-white mb-4">Mon compte</h2>
-      <form className="grid grid-cols-2 gap-x-2.5 gap-y-4" onSubmit={handleSubmit}>
-        <div className="space-y-1">
-          <label className={labelClass} htmlFor="name">Nom</label>
+    <Card>
+      <form className="adat-form" onSubmit={handleSubmit}>
+        <Field label="Nom">
           <input
-            id="name"
             type="text"
             name="name"
             value={values.name}
             onChange={handleChange}
-            className={inputClass}
+            className="adat-inp"
             placeholder="Entrez votre nom"
+            autoComplete="name"
           />
-        </div>
+        </Field>
 
-        <div className="space-y-1">
-          <label className={labelClass} htmlFor="email">Email</label>
-          <input id="email" type="email" name="email" value={values.email} readOnly className={inputClass} />
-        </div>
+        <Field label="Email" hint="L'email ne peut pas être modifié.">
+          <input type="email" name="email" value={values.email} readOnly className="adat-inp" />
+        </Field>
 
-        <div className="space-y-1">
-          <label className={labelClass} htmlFor="password">Mot de passe</label>
+        <Field label="Mot de passe" hint="8 caractères minimum, avec une majuscule, une minuscule et un chiffre.">
           <input
-            id="password"
             type="password"
             name="password"
             value={values.password}
             onChange={handleChange}
-            className={inputClass}
+            className="adat-inp"
             placeholder="Entrez votre mot de passe"
             autoComplete="new-password"
             required
           />
-        </div>
+        </Field>
 
-        <div className="space-y-1">
-          <label className={labelClass} htmlFor="confirmPassword">Confirmez votre mot de passe</label>
+        <Field label="Confirmez votre mot de passe">
           <input
-            id="confirmPassword"
             type="password"
             name="confirmPassword"
             value={values.confirmPassword}
             onChange={handleChange}
-            className={inputClass}
+            className="adat-inp"
             placeholder="Confirmez votre mot de passe"
             autoComplete="new-password"
             required
           />
-        </div>
+        </Field>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-1/3 col-span-2 text-white font-bold rounded bg-[#4119B5] py-3 px-4 disabled:opacity-60"
-        >
-          {saving ? "Mise à jour…" : "Mettre à jour votre compte"}
-        </button>
+        <div className="all flex justify-end">
+          <Button type="submit" variant="pri" disabled={saving}>
+            {saving ? "Mise à jour…" : "Mettre à jour votre compte"}
+          </Button>
+        </div>
       </form>
-    </section>
+    </Card>
   );
 }
 
 const AccountPage = () => {
   const user = useSelector((state) => state.Auth.user);
 
-  if (!user) return <div>Loading...</div>;
-
   return (
-    <div>
+    <>
       <Navbar />
-      <div className="p-6 max-w-5xl w-full mx-auto rounded-lg">
-        <AccountForm key={user._id} user={user} />
-      </div>
-    </div>
+      <Page width="narrow" title="Mon compte">
+        {user ? <AccountForm key={user._id} user={user} /> : <FormSkeleton cards={1} fields={4} />}
+      </Page>
+    </>
   );
 };
 

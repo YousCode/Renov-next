@@ -2,12 +2,13 @@
 
 import dynamic from "next/dynamic";
 import Navbar from "@/components/Navbar";
+import { Loading } from "@/components/adat/ui";
 
 const ClientsMap = dynamic(() => import("@/components/ClientsMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex items-center justify-center h-[calc(100vh-30px)] text-gray-600">
-      Chargement de la carte…
+    <div className="adat grid" style={{ height: "calc(100vh - var(--ax-top))" }}>
+      <Loading>Chargement de la carte…</Loading>
     </div>
   ),
 });

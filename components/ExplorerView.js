@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSelector } from "react-redux";
+import { Button, Card, Chip, Empty, ErrorNote, Loading, Page, SearchInput, Segmented } from "@/components/adat/ui";
 
 // utils
 const norm = (v) =>
@@ -14,14 +14,23 @@ const norm = (v) =>
 
 const safe = (obj, key) => (obj && obj[key] != null ? String(obj[key]) : "");
 
+const FILTERS = [
+  ["nom", "Nom"],
+  ["phone", "Téléphone"],
+  ["adresse", "Adresse"],
+  ["designation", "Désignation"],
+  ["ville", "Ville / CP"],
+];
+
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+
 const ExplorerView = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [searchFilter, setSearchFilter] = useState("nom"); // nom | phone | adresse | designation | ville
   const router = useRouter();
-
-  const user = useSelector((state) => state.Auth.user);
 
   const debounceRef = useRef(null);
   const abortRef = useRef(null);
@@ -34,7 +43,8 @@ const ExplorerView = () => {
     [],
   );
 
-  const runSearch = async (raw) => {
+  // Le champ est passé explicitement : au changement de champ, l'état n'est pas encore à jour ici.
+  const runSearch = async (raw, filter) => {
     const term = norm(raw);
     if (!term) {
       setSearchResults([]);
@@ -47,6 +57,7 @@ const ExplorerView = () => {
     abortRef.current = ctrl;
 
     setIsSearching(true);
+    setFailed(false);
     try {
       const response = await fetch(`/api/ventes/search?q=${encodeURIComponent(raw)}`, {
         signal: ctrl.signal,
@@ -55,6 +66,7 @@ const ExplorerView = () => {
       const data = await response.json();
 
       if (!data.success) {
+        setFailed(true);
         setSearchResults([]);
         return;
       }
@@ -68,7 +80,7 @@ const ExplorerView = () => {
         const ville = norm(safe(item, "VILLE"));
         const cp = norm(safe(item, "CP"));
 
-        switch (searchFilter) {
+        switch (filter) {
           case "nom":
             return nom.startsWith(term);
           case "phone":
@@ -115,7 +127,7 @@ const ExplorerView = () => {
 
       // 3) Filtre final sur l’aperçu (utile si l’API renvoie large)
       const finalResults = uniqueResults.filter((result) => {
-        switch (searchFilter) {
+        switch (filter) {
           case "nom":
             return norm(result.name).startsWith(term);
           case "phone":
@@ -135,10 +147,12 @@ const ExplorerView = () => {
     } catch (error) {
       if (error.name !== "AbortError") {
         console.error("Search error:", error);
+        setFailed(true);
         setSearchResults([]);
       }
     } finally {
-      setIsSearching(false);
+      // Une recherche remplacée par une plus récente ne doit pas annoncer la fin de celle-ci
+      if (abortRef.current === ctrl) setIsSearching(false);
     }
   };
 
@@ -150,10 +164,18 @@ const ExplorerView = () => {
       if (abortRef.current) abortRef.current.abort();
       setSearchResults([]);
       setIsSearching(false);
+      setFailed(false);
       return;
     }
     setIsSearching(true);
-    debounceRef.current = setTimeout(() => runSearch(raw), 250);
+    debounceRef.current = setTimeout(() => runSearch(raw, searchFilter), 250);
+  };
+
+  const handleFilterChange = (filter) => {
+    setSearchFilter(filter);
+    if (!searchTerm.trim()) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    runSearch(searchTerm, filter);
   };
 
   const handleSelectSale = (sales) => {
@@ -165,62 +187,67 @@ const ExplorerView = () => {
     router.push("/all-sales");
   };
 
+  const label = FILTERS.find(([key]) => key === searchFilter)[1];
+  const filterLabel = label[0].toLowerCase() + label.slice(1); // « ville / CP » garde ses majuscules
+
+  let body;
+  if (searchResults.length > 0) body = (
+    <Card
+      title={plural(searchResults.length, "client")}
+      action={isSearching && <span className="adat-mute" role="status">Recherche en cours…</span>}
+    >
+      <ul className="adat-list">
+        {searchResults.map((result, index) => (
+          <li key={index}>
+            <button type="button" className="adat-li" onClick={() => handleSelectSale(result.sales)}>
+              <span className="t">
+                <b>{result.name}</b>
+                <small>
+                  {[result.phone, result.address, result.city && `${result.city}${result.cp ? ` (${result.cp})` : ""}`]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+                {result.designation && <small>{result.designation}</small>}
+              </span>
+              <Chip>{plural(result.sales.length, "vente")}</Chip>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+  else if (isSearching) body = <Card><Loading>Recherche en cours…</Loading></Card>;
+  else if (failed) body = <ErrorNote>La recherche n&apos;a pas abouti. Vérifiez la connexion puis réessayez.</ErrorNote>;
+  else if (searchTerm.trim()) body = (
+    <Card><Empty title="Aucun client trouvé">Vérifiez la saisie ou cherchez dans un autre champ.</Empty></Card>
+  );
+  else body = (
+    <Card><Empty title="Retrouvez un client">Choisissez un champ, puis commencez à taper.</Empty></Card>
+  );
+
   return (
-    <>
-      <section className="h-[calc(100vh-30px)] absolute top-[30px] left-0 w-full z-20 flex items-center justify-center">
-        <div className="sm:max-w-xl mx-5 lg:mx-auto w-full space-y-5">
-          <div className="relative flex items-center space-x-2">
-            <input
-              type="text"
+    <Page
+      width="narrow"
+      title="Chercher un client"
+      actions={<Button icon="sales" onClick={handleViewAllSales}>Toutes les ventes</Button>}
+    >
+      <div className="adat-stack">
+        <Card>
+          <div className="adat-stack">
+            <SearchInput
               value={searchTerm}
               onChange={handleInputChange}
-              className="w-full p-3 pl-10 border text-black border-gray-300 rounded-lg search-input"
-              placeholder={`Rechercher par ${searchFilter}`}
+              placeholder={`Rechercher par ${filterLabel}`}
+              aria-label={`Rechercher par ${filterLabel}`}
             />
-            <select
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="p-3 border text-black border-gray-300 rounded-lg"
-            >
-              <option value="nom">Nom</option>
-              <option value="phone">Téléphone</option>
-              <option value="adresse">Adresse</option>
-              <option value="designation">Désignation</option>
-              <option value="ville">Ville / CP</option>
-            </select>
-            {isSearching && <div>Recherche en cours...</div>}
+            <div>
+              <Segmented label="Champ de recherche" value={searchFilter} onChange={handleFilterChange} options={FILTERS} />
+            </div>
           </div>
-
-          <button
-            onClick={handleViewAllSales}
-            className="w-full bg-green-500 text-white p-3 rounded-lg mt-4"
-          >
-            Toutes les ventes
-          </button>
-
-          {searchResults.length > 0 && (
-            <ul className="bg-white shadow-lg mt-4 max-h-60 text-black overflow-auto z-10 w-full border border-gray-300 rounded-lg">
-              {searchResults.map((result, index) => (
-                <li
-                  key={index}
-                  className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-200"
-                  onClick={() => handleSelectSale(result.sales)}
-                >
-                  {result.name} — {result.phone} — {result.address}
-                  {result.city ? ` — ${result.city}${result.cp ? ` (${result.cp})` : ""}` : ""}
-                  {result.designation ? ` — ${result.designation}` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <div className="h-[calc(100vh-30px)] absolute top-[30px] left-0 w-full">
-        <div className="w-full h-[100%] bg-explore-gradient absolute bottom-0" />
-        <img alt="bg" src="/explore-bg.jpg" className="w-full h-full object-cover" />
+        </Card>
+        {body}
       </div>
-    </>
+    </Page>
   );
 };
 
